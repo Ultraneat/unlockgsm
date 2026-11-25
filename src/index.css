@@ -1,0 +1,141 @@
+@import "tailwindcss";
+
+/* ========================================================================= */
+/* NATIVE MOBILE APP EXPERIENCE & INVISIBLE FUNCTIONAL SCROLLBARS            */
+/* ========================================================================= */
+
+/* Hide all scrollbars globally on HTML, BODY and all elements */
+html, body, #root {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: none;
+  background-color: #020617;
+  color: #f8fafc;
+}
+
+/* Universal scrollbar removal for Webkit browsers (Chrome, Safari, iOS, Android, Edge) */
+::-webkit-scrollbar {
+  width: 0px !important;
+  height: 0px !important;
+  display: none !important;
+  background: transparent !important;
+}
+
+::-webkit-scrollbar-thumb {
+  background: transparent !important;
+  border: none !important;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent !important;
+  border: none !important;
+}
+
+* {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Visible, high-contrast horizontal scrollbar specifically for tab bars (desktop & mobile) */
+.tab-scrollbar {
+  scrollbar-width: thin !important;
+  scrollbar-color: rgba(16, 185, 129, 0.55) rgba(15, 23, 42, 0.85) !important;
+  -ms-overflow-style: auto !important;
+  -webkit-overflow-scrolling: touch;
+  scroll-behavior: smooth;
+}
+
+.tab-scrollbar::-webkit-scrollbar {
+  display: block !important;
+  height: 6px !important;
+  width: 6px !important;
+}
+
+.tab-scrollbar::-webkit-scrollbar-track {
+  display: block !important;
+  background: rgba(15, 23, 42, 0.85) !important;
+  border-radius: 9999px !important;
+}
+
+.tab-scrollbar::-webkit-scrollbar-thumb {
+  display: block !important;
+  background: rgba(100, 116, 139, 0.75) !important;
+  border-radius: 9999px !important;
+  border: 1px solid rgba(15, 23, 42, 0.6) !important;
+}
+
+.tab-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(16, 185, 129, 0.85) !important;
+}
+
+/* No scrollbar utility class */
+.no-scrollbar::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none !important;
+  scrollbar-width: none !important;
+}
+
+/* Native touch momentum scroll */
+.touch-scroll {
+  -webkit-overflow-scrolling: touch;
+  scroll-behavior: smooth;
+}
+
+/* Safe area padding support for notched smartphones */
+.pb-safe {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom, 1rem));
+}
+
+.pt-safe {
+  padding-top: max(0.75rem, env(safe-area-inset-top, 0.75rem));
+}
+
+/* License Rental Showcase GPU-Composited Animations */
+@keyframes rentalFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0);
+  }
+}
+
+@keyframes rentalScanSweep {
+  0% {
+    transform: translateX(-100%);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.45;
+  }
+  70% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translateX(200%);
+    opacity: 0;
+  }
+}
+
+.animate-rental-float {
+  animation: rentalFloat 5s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.animate-rental-scan {
+  animation: rentalScanSweep 3.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-rental-float,
+  .animate-rental-scan {
+    animation: none !important;
+  }
+}
+

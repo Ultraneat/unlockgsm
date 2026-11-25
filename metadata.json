@@ -1,0 +1,6 @@
+{
+  "name": "NextGenUnlockGSM - Services Logiciels Smartphone & Déblocage",
+  "description": "Plateforme SaaS GSM tout-en-un: déblocage réseau, bypass iCloud, réinitialisation FRP, licences outils, vérificateur IMEI direct, recharge Mobile Money, Cartes & Crypto USDT (+3% bonus), et assistance 24/7.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

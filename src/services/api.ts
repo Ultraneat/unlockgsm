@@ -1317,6 +1317,12 @@ export const api = {
   }): Promise<{
     success: boolean;
     session: RentalSession;
+    serverOccupancy?: {
+      occupied: boolean;
+      remainingSeconds: number;
+      nextAvailableAt?: string | null;
+      waitMessage?: string;
+    };
     wallet_balance: number;
     message: string;
   }> {
@@ -1346,15 +1352,27 @@ export const api = {
 
   async startRentalSession(
     sessionId: string,
-    payload: { preflightChecked: boolean; deviceFingerprint: string }
+    payload: { preflightChecked?: boolean; deviceFingerprint: string }
   ): Promise<{ success: boolean; session: RentalSession; message: string }> {
     const res = await fetch(`/api/rentals/sessions/${encodeURIComponent(sessionId)}/start`, {
       method: 'POST',
       headers: getAuthHeaders(),
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ preflightChecked: true, ...payload }),
     });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Impossible de démarrer la session');
+    if (!res.ok) {
+      const err: Error & {
+        busy?: boolean;
+        remainingSeconds?: number;
+        nextAvailableAt?: string | null;
+      } = new Error(data.error || 'Impossible d’activer vos accès');
+      if (data.busy) {
+        err.busy = true;
+        err.remainingSeconds = data.remainingSeconds;
+        err.nextAvailableAt = data.nextAvailableAt;
+      }
+      throw err;
+    }
     return data;
   },
 
@@ -1502,6 +1520,11 @@ export const api = {
       resetCooldown?: boolean;
       supportsUsbBridge?: boolean;
       pcCooldownMinutes?: number;
+      maxConcurrentSessions?: number;
+      accountLabel?: string;
+      annualCostXof?: number;
+      bridgeHostLabel?: string;
+      expiresAt?: string;
       loginUsername?: string;
       loginSecret?: string;
     }

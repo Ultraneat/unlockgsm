@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { 
   ClipboardList, 
   Clock, 
@@ -11,19 +11,16 @@ import {
   Smartphone, 
   RefreshCw,
   Search,
-  Filter,
   Zap,
   KeyRound,
-  Cpu,
   Terminal,
-  ShieldCheck,
   Eye,
   EyeOff,
   Sparkles,
   Play,
   Plus,
   Lock,
-  ArrowRight
+  Bell
 } from 'lucide-react';
 import { Order, RentalSession, RentalConnectionOption, UserProfile } from '../types';
 import { api } from '../services/api';
@@ -49,6 +46,49 @@ function formatCountdownHMS(ms: number): string {
   return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+function formatWaitTimeFR(totalSeconds: number): string {
+  const safe = Math.max(1, Math.ceil(totalSeconds));
+  const hrs = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  if (hrs > 0) {
+    return mins > 0 ? `${hrs} h ${mins} min` : `${hrs} h`;
+  }
+  if (mins > 0) {
+    return secs > 0 ? `${mins} min ${secs} s` : `${mins} min`;
+  }
+  return `${secs} s`;
+}
+
+function playAvailabilityChime(): void {
+  try {
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    const playNote = (freq: number, startOffset: number, duration: number) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + startOffset);
+      gain.gain.setValueAtTime(0.001, now + startOffset);
+      gain.gain.exponentialRampToValueAtTime(0.12, now + startOffset + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + startOffset + duration);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + startOffset);
+      osc.stop(now + startOffset + duration);
+    };
+    playNote(587.33, 0, 0.22);
+    playNote(880, 0.14, 0.35);
+    setTimeout(() => {
+      ctx.close().catch(() => {});
+    }, 800);
+  } catch {
+    // Ignore autoplay / audio context restrictions
+  }
+}
+
 export const OrdersDashboard: React.FC<OrdersDashboardProps> = ({
   orders,
   onOrderUpdated,
@@ -71,7 +111,12 @@ export const OrdersDashboard: React.FC<OrdersDashboardProps> = ({
   const [rentalFilter, setRentalFilter] = useState<RentalFilter>('ALL');
   const [rentalSearchQuery, setRentalSearchQuery] = useState<string>('');
   const [revealedPasswords, setRevealedPasswords] = useState<Record<string, boolean>>({});
+  const [activatingId, setActivatingId] = useState<string | null>(null);
+  const [busyFeedbackById, setBusyFeedbackById] = useState<
+    Record<string, { message: string; remainingSeconds?: number; nextAvailableAt?: string | null }>
+  >({});
   const [actionMessage, setActionMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+  const previouslyOccupiedRef = useRef<Set<string>>(new Set());
 
   // Live 1-second ticker for real-time countdowns
   const [nowMs, setNowMs] = useState<number>(Date.now());
@@ -85,6 +130,42 @@ export const OrdersDashboard: React.FC<OrdersDashboardProps> = ({
     try {
       setLoadingRentals(true);
       const data = await api.getMyRentalSessions();
+
+      // Detect when a previously occupied tool becomes free for a waiting reservation
+      const newlyFreed = data.find(
+        (s) =>
+          s.status === 'READY_TO_START' &&
+          s.serverOccupancy &&
+          !s.serverOccupancy.occupied &&
+          previouslyOccupiedRef.current.has(s.id)
+      );
+      if (newlyFreed) {
+        playAvailabilityChime();
+        setActionMessage({
+          text: `Bonne nouvelle ! L’outil ${newlyFreed.softwareName} est maintenant libre. Vous pouvez activer vos accès dès maintenant !`,
+          type: 'success',
+        });
+      }
+
+      const nextOccupiedSet = new Set<string>();
+      for (const s of data) {
+        if (s.status === 'READY_TO_START' && s.serverOccupancy?.occupied) {
+          nextOccupiedSet.add(s.id);
+        }
+      }
+      previouslyOccupiedRef.current = nextOccupiedSet;
+
+      // Clear local busy feedback for sessions that are now free or active
+      setBusyFeedbackById((prev) => {
+        const next = { ...prev };
+        for (const s of data) {
+          if (s.status !== 'READY_TO_START' || !s.serverOccupancy?.occupied) {
+            delete next[s.id];
+          }
+        }
+        return next;
+      });
+
       setRentalSessions(data);
     } catch (err) {
       console.warn('Impossible de charger les locations:', err);
@@ -97,13 +178,13 @@ export const OrdersDashboard: React.FC<OrdersDashboardProps> = ({
     loadRentals();
   }, [loadRentals]);
 
-  // Periodic refresh: 4s when READY_TO_START grace countdown is active, 10s when ACTIVE, else 25s
+  // Periodic refresh: 3s while any reservation is READY_TO_START, 10s when ACTIVE, else 25s
   useEffect(() => {
     const readyExists = rentalSessions.some(s => s.status === 'READY_TO_START');
     const activeExists = rentalSessions.some(s => s.status === 'ACTIVE');
     const interval = setInterval(() => {
       loadRentals();
-    }, readyExists ? 4000 : activeExists ? 10000 : 25000);
+    }, readyExists ? 3000 : activeExists ? 10000 : 25000);
     return () => clearInterval(interval);
   }, [rentalSessions, loadRentals]);
 
@@ -123,7 +204,7 @@ export const OrdersDashboard: React.FC<OrdersDashboardProps> = ({
   // Switch between Option B (Identifiant Direct) and Option A (Script)
   const handleSwitchOption = async (session: RentalSession, option: RentalConnectionOption) => {
     try {
-      const res = await api.switchRentalOption(session.id, option);
+      await api.switchRentalOption(session.id, option);
       setRentalSessions((prev) =>
         prev.map((s) => (s.id === session.id ? { ...s, connectionOption: option } : s))
       );
@@ -157,7 +238,7 @@ export const OrdersDashboard: React.FC<OrdersDashboardProps> = ({
     }
   };
 
-  // Early Check-Out & Escrow Release
+  // Early Check-Out & Escrow Release (ACTIVE sessions only)
   const handleEarlyCheckout = async (session: RentalSession) => {
     try {
       const res = await api.earlyCheckoutRentalSession(session.id);
@@ -165,36 +246,55 @@ export const OrdersDashboard: React.FC<OrdersDashboardProps> = ({
         prev.map((s) => (s.id === session.id ? res.session : s))
       );
       setActionMessage({
-        text: `Poste libéré ! Caution de ${res.releasedEscrowXof.toLocaleString('fr-FR')} XOF restituée + ${res.bonusCashbackXof.toLocaleString('fr-FR')} XOF de bonus fidélité crédités.`,
+        text: `Session terminée proprement ! Caution de ${res.releasedEscrowXof.toLocaleString('fr-FR')} XOF restituée + ${res.bonusCashbackXof.toLocaleString('fr-FR')} XOF de bonus fidélité crédités.`,
         type: 'success',
       });
       setTimeout(() => setActionMessage(null), 4500);
       await loadRentals();
     } catch (err: any) {
-      setActionMessage({ text: err.message || 'Erreur lors de la libération anticipée.', type: 'error' });
+      setActionMessage({ text: err.message || 'Erreur lors de la clôture anticipée.', type: 'error' });
       setTimeout(() => setActionMessage(null), 3500);
     }
   };
 
-  // Start Ready Session
+  // Activate Credentials / Script & Occupy Tool On-Demand
   const handleStartSession = async (session: RentalSession) => {
+    setActivatingId(session.id);
     try {
       const res = await api.startRentalSession(session.id, {
         preflightChecked: true,
         deviceFingerprint: 'fp_direct_order_launch',
       });
+      setBusyFeedbackById((prev) => {
+        const next = { ...prev };
+        delete next[session.id];
+        return next;
+      });
       setRentalSessions((prev) =>
         prev.map((s) => (s.id === session.id ? res.session : s))
       );
       setActionMessage({
-        text: `Chronomètre démarré pour ${session.softwareName} ! Vos accès sont actifs.`,
+        text: `Accès activés pour ${session.softwareName} ! Votre chronomètre vient de démarrer.`,
         type: 'success',
       });
-      setTimeout(() => setActionMessage(null), 3500);
+      setTimeout(() => setActionMessage(null), 4500);
       await loadRentals();
     } catch (err: any) {
-      setActionMessage({ text: err.message || 'Erreur au démarrage du chronomètre.', type: 'error' });
-      setTimeout(() => setActionMessage(null), 3500);
+      if (err?.busy) {
+        previouslyOccupiedRef.current.add(session.id);
+        setBusyFeedbackById((prev) => ({
+          ...prev,
+          [session.id]: {
+            message: err.message,
+            remainingSeconds: err.remainingSeconds,
+            nextAvailableAt: err.nextAvailableAt,
+          },
+        }));
+      }
+      setActionMessage({ text: err.message || 'Activation impossible pour le moment.', type: 'error' });
+      setTimeout(() => setActionMessage(null), 5000);
+    } finally {
+      setActivatingId(null);
     }
   };
 
@@ -501,18 +601,22 @@ export const OrdersDashboard: React.FC<OrdersDashboardProps> = ({
                 const remainingMs = endsAtMs ? Math.max(0, endsAtMs - nowMs) : null;
                 const isUrgent = remainingMs !== null && remainingMs < 300000; // < 5 min
 
-                const createdMs = new Date(sess.createdAt || sess.purchasedAt || nowMs).getTime();
-                const defaultGraceEnd = sess.durationMinutes >= 60 ? createdMs : createdMs + 30000;
-                const graceEndMs = sess.activateBeforeAt
-                  ? Math.min(new Date(sess.activateBeforeAt).getTime(), defaultGraceEnd)
-                  : defaultGraceEnd;
-                const graceRemainSec = Math.ceil(Math.max(0, graceEndMs - nowMs) / 1000);
+                const busyInfo = busyFeedbackById[sess.id];
+                const nextAvailStr = busyInfo?.nextAvailableAt || sess.serverOccupancy?.nextAvailableAt;
+                const liveWaitSec = nextAvailStr
+                  ? Math.max(0, Math.ceil((new Date(nextAvailStr).getTime() - nowMs) / 1000))
+                  : (busyInfo?.remainingSeconds ?? sess.serverOccupancy?.remainingSeconds ?? 0);
+                const isBusyOccupied = isReady && Boolean(busyInfo || sess.serverOccupancy?.occupied);
+                const liveWaitMessage =
+                  liveWaitSec > 0
+                    ? `Un autre utilisateur est actuellement connecté sur cet outil. Veuillez patienter encore ${formatWaitTimeFR(liveWaitSec)} avant de vous connecter.`
+                    : busyInfo?.message || sess.serverOccupancy?.waitMessage || 'Vérification de la disponibilité en cours…';
 
                 const activeOption = sess.connectionOption || 'OPTION_B_CREDENTIALS';
                 const isOptionB = activeOption === 'OPTION_B_CREDENTIALS';
 
-                const username = sess.directLoginUsername || sess.slotLabel || 'compte_officiel_gsm';
-                const password = sess.directLoginPassword || 'AccessPass#' + sess.id.slice(-4);
+                const username = sess.directLoginUsername || 'Verrouillé jusqu’à activation';
+                const password = sess.directLoginPassword || '';
                 const isPwVisible = revealedPasswords[sess.id] || false;
 
                 return (
@@ -522,7 +626,9 @@ export const OrdersDashboard: React.FC<OrdersDashboardProps> = ({
                       isActive 
                         ? 'border-emerald-500/40 shadow-emerald-500/5 ring-1 ring-emerald-500/20' 
                         : isReady 
-                          ? 'border-amber-500/30 shadow-amber-500/5' 
+                          ? isBusyOccupied
+                            ? 'border-amber-500/40 shadow-amber-500/5'
+                            : 'border-sky-500/40 shadow-sky-500/5'
                           : 'border-slate-800 hover:border-slate-700/80'
                     }`}
                   >
@@ -533,7 +639,9 @@ export const OrdersDashboard: React.FC<OrdersDashboardProps> = ({
                           isActive
                             ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
                             : isReady
-                              ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
+                              ? isBusyOccupied
+                                ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
+                                : 'bg-sky-500/20 text-sky-400 border border-sky-500/30'
                               : isCompleted
                                 ? 'bg-sky-500/20 text-sky-400 border border-sky-500/30'
                                 : 'bg-slate-800 text-slate-400 border border-slate-700'
@@ -554,7 +662,8 @@ export const OrdersDashboard: React.FC<OrdersDashboardProps> = ({
                             </span>
                           </div>
                           <p className="text-[11px] text-slate-400 mt-0.5">
-                            Réservé le {new Date(sess.createdAt).toLocaleString('fr-FR')} · Poste : {sess.slotLabel}
+                            Réservé le {new Date(sess.createdAt).toLocaleString('fr-FR')}
+                            {isActive && sess.startedAt ? ` · Démarré à ${new Date(sess.startedAt).toLocaleTimeString('fr-FR')}` : ''}
                           </p>
                         </div>
                       </div>
@@ -586,9 +695,19 @@ export const OrdersDashboard: React.FC<OrdersDashboardProps> = ({
                           )}
 
                           {isReady && (
-                            <span className="px-2.5 py-1 rounded-xl text-xs font-black uppercase tracking-wider bg-amber-500/15 text-amber-300 border border-amber-500/40 flex items-center gap-1.5 animate-pulse font-['JetBrains_Mono']">
+                            <span className={`px-2.5 py-1 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-1.5 font-['JetBrains_Mono'] ${
+                              isBusyOccupied
+                                ? 'bg-amber-500/15 text-amber-300 border border-amber-500/40'
+                                : 'bg-sky-500/15 text-sky-300 border border-sky-500/40'
+                            }`}>
                               <Clock className="w-3.5 h-3.5" />
-                              <span>{graceRemainSec > 0 ? `Auto-Start ${graceRemainSec}s` : 'Activation...'}</span>
+                              <span>
+                                {isBusyOccupied
+                                  ? liveWaitSec > 0
+                                    ? `Occupé · ~${formatWaitTimeFR(liveWaitSec)}`
+                                    : 'Vérification...'
+                                  : 'Chrono en pause'}
+                              </span>
                             </span>
                           )}
 
@@ -614,6 +733,33 @@ export const OrdersDashboard: React.FC<OrdersDashboardProps> = ({
                         </div>
                       </div>
                     </div>
+
+                    {/* Live Occupancy / Ready Banner for READY_TO_START */}
+                    {isReady && (
+                      <div className={`rounded-2xl p-3.5 border text-xs flex items-start gap-2.5 ${
+                        isBusyOccupied
+                          ? 'bg-amber-500/10 border-amber-500/35 text-amber-200'
+                          : 'bg-sky-500/10 border-sky-500/30 text-sky-200'
+                      }`}>
+                        {isBusyOccupied ? (
+                          <Clock className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                        ) : (
+                          <Bell className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
+                        )}
+                        <div className="space-y-1">
+                          <div className="font-bold">
+                            {isBusyOccupied
+                              ? liveWaitMessage
+                              : 'Outil disponible : votre temps ne démarre que lorsque vous activez vos identifiants ou votre script ci-dessous.'}
+                          </div>
+                          <div className="text-[11px] opacity-85">
+                            {isBusyOccupied
+                              ? 'Votre réservation est bien enregistrée et votre temps reste intact. Vous serez alerté automatiquement dès que l’outil sera libre.'
+                              : 'Réservation payée et confirmée (non annulable et non remboursable). Activez vos accès quand vous êtes prêt.'}
+                          </div>
+                        </div>
+                      </div>
+                    )}
 
                     {/* Connection Options Box (Option B vs Option A) */}
                     <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 space-y-3">
@@ -661,60 +807,75 @@ export const OrdersDashboard: React.FC<OrdersDashboardProps> = ({
 
                       {/* Content of Option B (Credentials) */}
                       {isOptionB ? (
-                        <div className="space-y-3">
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            {/* Username Box */}
-                            <div className="bg-slate-900/90 border border-slate-800/90 rounded-xl p-3 space-y-1">
-                              <div className="flex items-center justify-between">
-                                <span className="text-[11px] font-bold text-slate-400 flex items-center gap-1.5">
-                                  <KeyRound className="w-3.5 h-3.5 text-emerald-400" />
+                        isReady ? (
+                          <div className="space-y-3">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              <div className="bg-slate-900/90 border border-slate-800/90 rounded-xl p-3 space-y-1 opacity-85">
+                                <div className="text-[11px] font-bold text-slate-400 flex items-center gap-1.5">
+                                  <Lock className="w-3.5 h-3.5 text-amber-400" />
                                   <span>Nom d’utilisateur / Identifiant</span>
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => copyToClipboard(username, `user_${sess.id}`)}
-                                  className="text-[11px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold flex items-center gap-1 cursor-pointer"
-                                >
-                                  {copiedId === `user_${sess.id}` ? (
-                                    <>
-                                      <Check className="w-3 h-3 text-emerald-400" />
-                                      <span className="text-emerald-400">Copié !</span>
-                                    </>
-                                  ) : (
-                                    <>
-                                      <Copy className="w-3 h-3" />
-                                      <span>Copier</span>
-                                    </>
-                                  )}
-                                </button>
+                                </div>
+                                <div className="font-['JetBrains_Mono'] text-xs font-bold text-slate-400">
+                                  Verrouillé jusqu’à activation
+                                </div>
                               </div>
-                              <div className="font-['JetBrains_Mono'] text-xs font-bold text-slate-100 select-all truncate">
-                                {username}
+                              <div className="bg-slate-900/90 border border-slate-800/90 rounded-xl p-3 space-y-1 opacity-85">
+                                <div className="text-[11px] font-bold text-slate-400 flex items-center gap-1.5">
+                                  <Lock className="w-3.5 h-3.5 text-amber-400" />
+                                  <span>Mot de passe</span>
+                                </div>
+                                <div className="font-['JetBrains_Mono'] text-xs font-bold text-slate-400">
+                                  ••••••••••••••••
+                                </div>
                               </div>
                             </div>
 
-                            {/* Password Box */}
-                            <div className="bg-slate-900/90 border border-slate-800/90 rounded-xl p-3 space-y-1">
-                              <div className="flex items-center justify-between">
-                                <span className="text-[11px] font-bold text-slate-400 flex items-center gap-1.5">
-                                  <Lock className="w-3.5 h-3.5 text-emerald-400" />
-                                  <span>Mot de passe</span>
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                              <button
+                                type="button"
+                                disabled={activatingId === sess.id}
+                                onClick={() => handleStartSession(sess)}
+                                className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-slate-950 text-xs font-black flex items-center gap-1.5 transition-transform active:scale-95 shadow-md shadow-emerald-500/20 cursor-pointer"
+                              >
+                                <Play className="w-3.5 h-3.5 fill-current" />
+                                <span>
+                                  {activatingId === sess.id
+                                    ? 'Vérification en cours...'
+                                    : isBusyOccupied
+                                      ? 'Vérifier & Activer mes identifiants'
+                                      : 'Insérer / Activer mes identifiants et démarrer'}
                                 </span>
-                                <div className="flex items-center gap-1">
+                              </button>
+
+                              {sess.downloadUrl && (
+                                <a
+                                  href={sess.downloadUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1 text-xs text-sky-400 hover:underline font-bold shrink-0"
+                                >
+                                  <span>Télécharger le logiciel officiel</span>
+                                  <ExternalLink className="w-3 h-3" />
+                                </a>
+                              )}
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="space-y-3">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              {/* Username Box */}
+                              <div className="bg-slate-900/90 border border-slate-800/90 rounded-xl p-3 space-y-1">
+                                <div className="flex items-center justify-between">
+                                  <span className="text-[11px] font-bold text-slate-400 flex items-center gap-1.5">
+                                    <KeyRound className="w-3.5 h-3.5 text-emerald-400" />
+                                    <span>Nom d’utilisateur / Identifiant</span>
+                                  </span>
                                   <button
                                     type="button"
-                                    onClick={() => togglePasswordVisibility(sess.id)}
-                                    className="p-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
-                                    title={isPwVisible ? 'Masquer' : 'Afficher'}
-                                  >
-                                    {isPwVisible ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => copyToClipboard(password, `pass_${sess.id}`)}
+                                    onClick={() => copyToClipboard(username, `user_${sess.id}`)}
                                     className="text-[11px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold flex items-center gap-1 cursor-pointer"
                                   >
-                                    {copiedId === `pass_${sess.id}` ? (
+                                    {copiedId === `user_${sess.id}` ? (
                                       <>
                                         <Check className="w-3 h-3 text-emerald-400" />
                                         <span className="text-emerald-400">Copié !</span>
@@ -727,35 +888,100 @@ export const OrdersDashboard: React.FC<OrdersDashboardProps> = ({
                                     )}
                                   </button>
                                 </div>
+                                <div className="font-['JetBrains_Mono'] text-xs font-bold text-slate-100 select-all truncate">
+                                  {username}
+                                </div>
                               </div>
-                              <div className="font-['JetBrains_Mono'] text-xs font-bold text-emerald-300 select-all truncate">
-                                {isPwVisible ? password : '••••••••••••••••'}
+
+                              {/* Password Box */}
+                              <div className="bg-slate-900/90 border border-slate-800/90 rounded-xl p-3 space-y-1">
+                                <div className="flex items-center justify-between">
+                                  <span className="text-[11px] font-bold text-slate-400 flex items-center gap-1.5">
+                                    <Lock className="w-3.5 h-3.5 text-emerald-400" />
+                                    <span>Mot de passe</span>
+                                  </span>
+                                  <div className="flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => togglePasswordVisibility(sess.id)}
+                                      className="p-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
+                                      title={isPwVisible ? 'Masquer' : 'Afficher'}
+                                    >
+                                      {isPwVisible ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => copyToClipboard(password, `pass_${sess.id}`)}
+                                      className="text-[11px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold flex items-center gap-1 cursor-pointer"
+                                    >
+                                      {copiedId === `pass_${sess.id}` ? (
+                                        <>
+                                          <Check className="w-3 h-3 text-emerald-400" />
+                                          <span className="text-emerald-400">Copié !</span>
+                                        </>
+                                      ) : (
+                                        <>
+                                          <Copy className="w-3 h-3" />
+                                          <span>Copier</span>
+                                        </>
+                                      )}
+                                    </button>
+                                  </div>
+                                </div>
+                                <div className="font-['JetBrains_Mono'] text-xs font-bold text-emerald-300 select-all truncate">
+                                  {isPwVisible ? password : '••••••••••••••••'}
+                                </div>
                               </div>
                             </div>
-                          </div>
 
-                          {/* Quick Option B Instruction & Download link */}
-                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 text-[11px] text-slate-400">
-                            <span className="flex items-center gap-1.5">
-                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                              <span>Collez l'identifiant et le mot de passe dans l'application officielle du logiciel sur votre PC.</span>
+                            {/* Quick Option B Instruction & Download link */}
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 text-[11px] text-slate-400">
+                              <span className="flex items-center gap-1.5">
+                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                                <span>Collez l'identifiant et le mot de passe dans l'application officielle du logiciel sur votre PC.</span>
+                              </span>
+
+                              {sess.downloadUrl && (
+                                <a
+                                  href={sess.downloadUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1 text-sky-400 hover:underline font-bold shrink-0"
+                                >
+                                  <span>Télécharger le logiciel officiel</span>
+                                  <ExternalLink className="w-3 h-3" />
+                                </a>
+                              )}
+                            </div>
+                          </div>
+                        )
+                      ) : isReady ? (
+                        /* Locked Option A before activation */
+                        <div className="space-y-3">
+                          <div className="p-3.5 rounded-xl bg-slate-900/90 border border-slate-800 text-xs text-slate-300 flex items-center gap-2.5">
+                            <Lock className="w-4 h-4 text-amber-400 shrink-0" />
+                            <span>
+                              Votre script PowerShell sécurisé sera généré dès l’activation. Votre temps ne démarre qu’à ce moment.
                             </span>
-
-                            {sess.downloadUrl && (
-                              <a
-                                href={sess.downloadUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="inline-flex items-center gap-1 text-sky-400 hover:underline font-bold shrink-0"
-                              >
-                                <span>Télécharger le logiciel officiel</span>
-                                <ExternalLink className="w-3 h-3" />
-                              </a>
-                            )}
                           </div>
+                          <button
+                            type="button"
+                            disabled={activatingId === sess.id}
+                            onClick={() => handleStartSession(sess)}
+                            className="px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-60 text-slate-950 text-xs font-black flex items-center gap-1.5 transition-transform active:scale-95 shadow-md shadow-sky-500/20 cursor-pointer"
+                          >
+                            <Terminal className="w-3.5 h-3.5" />
+                            <span>
+                              {activatingId === sess.id
+                                ? 'Vérification en cours...'
+                                : isBusyOccupied
+                                  ? 'Vérifier & Activer le script'
+                                  : 'Activer le script et démarrer'}
+                            </span>
+                          </button>
                         </div>
                       ) : (
-                        /* Content of Option A (PowerShell Script) */
+                        /* Content of Option A (PowerShell Script once active) */
                         <div className="space-y-2.5">
                           <div className="flex items-center justify-between text-xs">
                             <span className="text-slate-400 flex items-center gap-1.5">
@@ -792,24 +1018,12 @@ export const OrdersDashboard: React.FC<OrdersDashboardProps> = ({
                       )}
                     </div>
 
-                    {/* Bottom Action Controls: Start Chrono, Extend (+10m/+30m), Early Check-Out */}
+                    {/* Bottom Action Controls: Extend (+10m/+30m), Early Check-Out (ACTIVE only), Zero Cancellation */}
                     <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
                       {isReady && (
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => handleStartSession(sess)}
-                            className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black flex items-center gap-1.5 transition-transform active:scale-95 shadow-md shadow-emerald-500/20 cursor-pointer"
-                          >
-                            <Play className="w-3.5 h-3.5 fill-current" />
-                            <span>Démarrer le chronomètre maintenant</span>
-                          </button>
-                          <span className="text-[11px] text-amber-300 font-semibold">
-                            {graceRemainSec > 0
-                              ? `(Démarrage automatique forcé dans ${graceRemainSec}s)`
-                              : '(Démarrage automatique en cours...)'}
-                          </span>
-                        </div>
+                        <span className="text-[11px] text-slate-400">
+                          Chrono en attente · Aucune annulation ni remboursement après commande.
+                        </span>
                       )}
 
                       {isActive && (
@@ -836,7 +1050,7 @@ export const OrdersDashboard: React.FC<OrdersDashboardProps> = ({
                             className="px-3 py-1.5 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 border border-purple-500/40 text-purple-300 text-xs font-bold flex items-center gap-1 cursor-pointer"
                           >
                             <Sparkles className="w-3 h-3" />
-                            <span>Libérer le poste (Restituer caution + Bonus)</span>
+                            <span>Terminer plus tôt (Restituer caution + Bonus)</span>
                           </button>
                         </div>
                       )}

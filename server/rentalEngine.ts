@@ -13,7 +13,10 @@ import {
 const RUNTIME_VAULT_KEY_SEED =
   process.env.RENTAL_VAULT_SECRET && process.env.RENTAL_VAULT_SECRET.trim().length >= 16
     ? process.env.RENTAL_VAULT_SECRET.trim()
-    : crypto.randomBytes(32).toString('hex');
+    : crypto
+        .createHash('sha256')
+        .update(process.env.SUPABASE_SERVICE_ROLE_KEY || 'nextgenunlockgsm_persistent_vault_key_v1')
+        .digest('hex');
 
 const AES_VAULT_KEY = crypto.scryptSync(RUNTIME_VAULT_KEY_SEED, 'nextgen_rental_vault_salt_v1', 32);
 
@@ -331,32 +334,165 @@ export function createDefaultMasterSlots(): InternalMasterSlotRecord[] {
   ];
 }
 
+export function formatWaitTimeFR(totalSeconds: number): string {
+  const safe = Math.max(1, Math.ceil(totalSeconds));
+  const hrs = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  if (hrs > 0) {
+    return mins > 0 ? `${hrs} h ${mins} min` : `${hrs} h`;
+  }
+  if (mins > 0) {
+    return secs > 0 ? `${mins} min ${secs} s` : `${mins} min`;
+  }
+  return `${secs} s`;
+}
+
+export function isSlotLicenseExpired(
+  slot: Pick<InternalMasterSlotRecord, 'expiresAt'>,
+  nowMs = Date.now()
+): boolean {
+  if (!slot.expiresAt) return false;
+  const expMs = new Date(slot.expiresAt).getTime();
+  return !isNaN(expMs) && expMs <= nowMs;
+}
+
+export function normalizeSlotExpiresAt(raw?: string): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const dt = new Date(`${trimmed}T23:59:59.000Z`);
+    return isNaN(dt.getTime()) ? null : dt.toISOString();
+  }
+  const dt = new Date(trimmed);
+  return isNaN(dt.getTime()) ? null : dt.toISOString();
+}
+
+export function computeSoftwareSlotOccupancy(params: {
+  softwareId: string;
+  accessMode: string;
+  slots: InternalMasterSlotRecord[];
+  sessions: RentalSession[];
+}): {
+  occupied: boolean;
+  hasOperationalSlot: boolean;
+  freeSlot: InternalMasterSlotRecord | null;
+  remainingSeconds: number;
+  nextAvailableAt: string | null;
+  waitMessage: string | null;
+} {
+  const { softwareId, accessMode, slots, sessions } = params;
+  const nowMs = Date.now();
+
+  const operationalSlots = slots.filter(
+    (sl) =>
+      sl.softwareId === softwareId &&
+      sl.status !== 'MAINTENANCE' &&
+      sl.status !== 'LOCKED_ABUSE' &&
+      !isSlotLicenseExpired(sl, nowMs)
+  );
+
+  if (operationalSlots.length === 0) {
+    return {
+      occupied: true,
+      hasOperationalSlot: false,
+      freeSlot: null,
+      remainingSeconds: 0,
+      nextAvailableAt: null,
+      waitMessage: 'Cet outil est momentanément en maintenance. Veuillez réessayer plus tard.',
+    };
+  }
+
+  const isFree = (sl: InternalMasterSlotRecord) =>
+    !isSlotLicenseExpired(sl, nowMs) &&
+    (sl.status === 'AVAILABLE' ||
+      (sl.status === 'RENTED' && (sl.activeSessionIds?.length || 0) < sl.maxConcurrentSessions));
+
+  const preferredFree =
+    operationalSlots.find((sl) => isFree(sl) && (accessMode !== 'CLOUD_USB_BRIDGE' || sl.supportsUsbBridge)) ||
+    operationalSlots.find((sl) => isFree(sl));
+
+  if (preferredFree) {
+    return {
+      occupied: false,
+      hasOperationalSlot: true,
+      freeSlot: preferredFree,
+      remainingSeconds: 0,
+      nextAvailableAt: null,
+      waitMessage: null,
+    };
+  }
+
+  // No slot free right now -> calculate remaining time from active users / cooldown
+  const candidateEndTimes: number[] = [];
+  for (const sl of operationalSlots) {
+    if (sl.status === 'COOLDOWN' && sl.cooldownEndsAt) {
+      const t = new Date(sl.cooldownEndsAt).getTime();
+      if (!isNaN(t) && t > nowMs) candidateEndTimes.push(t);
+    } else if (sl.status === 'RENTED') {
+      const activeForSlot = sessions.filter(
+        (sess) => sess.slotId === sl.id && sess.status === 'ACTIVE'
+      );
+      for (const sess of activeForSlot) {
+        const endMs = sess.endsAt
+          ? new Date(sess.endsAt).getTime() + (sl.supportsUsbBridge ? 0 : (sl.pcCooldownMinutes || 0) * 60000)
+          : nowMs + sess.durationMinutes * 60000;
+        if (!isNaN(endMs) && endMs > nowMs) {
+          candidateEndTimes.push(endMs);
+        }
+      }
+    }
+  }
+
+  const earliestMs = candidateEndTimes.length > 0 ? Math.min(...candidateEndTimes) : nowMs + 60000;
+  const remainingSeconds = Math.max(1, Math.ceil((earliestMs - nowMs) / 1000));
+  const nextAvailableAt = new Date(earliestMs).toISOString();
+
+  return {
+    occupied: true,
+    hasOperationalSlot: true,
+    freeSlot: null,
+    remainingSeconds,
+    nextAvailableAt,
+    waitMessage: `Un autre utilisateur est actuellement connecté sur cet outil. Veuillez patienter encore ${formatWaitTimeFR(remainingSeconds)} avant de vous connecter.`,
+  };
+}
+
 export function computeOfferAvailability(
   offer: RentalSoftwareOffer,
   slots: InternalMasterSlotRecord[],
   sessions: RentalSession[]
 ): RentalAvailabilitySummary {
+  const nowMs = Date.now();
   const offerSlots = slots.filter((s) => s.softwareId === offer.id);
-  const availableNowSlots = offerSlots.filter((s) => s.status === 'AVAILABLE').length;
+  const availableNowSlots = offerSlots.filter(
+    (s) =>
+      !isSlotLicenseExpired(s, nowMs) &&
+      (s.status === 'AVAILABLE' || (s.status === 'RENTED' && (s.activeSessionIds?.length || 0) < s.maxConcurrentSessions))
+  ).length;
   const rentedSlots = offerSlots.filter((s) => s.status === 'RENTED').length;
-  const cooldownSlots = offerSlots.filter((s) => s.status === 'COOLDOWN').length;
-  const usbBridgeSlots = offerSlots.filter((s) => s.supportsUsbBridge && s.status !== 'MAINTENANCE' && s.status !== 'LOCKED_ABUSE').length;
+  const cooldownSlots = offerSlots.filter((s) => s.status === 'COOLDOWN' && !isSlotLicenseExpired(s, nowMs)).length;
+  const usbBridgeSlots = offerSlots.filter(
+    (s) => s.supportsUsbBridge && s.status !== 'MAINTENANCE' && s.status !== 'LOCKED_ABUSE' && !isSlotLicenseExpired(s, nowMs)
+  ).length;
 
   let nextAvailableAt: string | null = null;
   if (availableNowSlots === 0 && offerSlots.length > 0) {
     const candidateTimes: number[] = [];
     for (const sl of offerSlots) {
+      if (isSlotLicenseExpired(sl, nowMs)) continue;
       if (sl.status === 'COOLDOWN' && sl.cooldownEndsAt) {
         const t = new Date(sl.cooldownEndsAt).getTime();
         if (!isNaN(t)) candidateTimes.push(t);
       } else if (sl.status === 'RENTED') {
         const slotSessions = sessions.filter(
-          (sess) => sess.slotId === sl.id && (sess.status === 'ACTIVE' || sess.status === 'READY_TO_START')
+          (sess) => sess.slotId === sl.id && sess.status === 'ACTIVE'
         );
         for (const sess of slotSessions) {
           const endMs = sess.endsAt
             ? new Date(sess.endsAt).getTime() + (sl.supportsUsbBridge ? 0 : (sl.pcCooldownMinutes || 0) * 60000)
-            : Date.now() + sess.durationMinutes * 60000;
+            : nowMs + sess.durationMinutes * 60000;
           if (!isNaN(endMs)) candidateTimes.push(endMs);
         }
       }
@@ -367,7 +503,7 @@ export function computeOfferAvailability(
   }
 
   const activeSessionsCount = sessions.filter(
-    (sess) => sess.softwareId === offer.id && (sess.status === 'ACTIVE' || sess.status === 'READY_TO_START')
+    (sess) => sess.softwareId === offer.id && sess.status === 'ACTIVE'
   ).length;
 
   return {
@@ -391,44 +527,23 @@ export function reconcileRentalLifecycle(params: {
   currentUser: UserProfile | null;
   onUserRefundEscrow?: (user: UserProfile, txn: Transaction) => void;
 }): boolean {
-  const { slots, sessions, auditLogs, users, transactions, currentUser, onUserRefundEscrow } = params;
+  const { slots, sessions, offers, auditLogs, users, transactions, currentUser, onUserRefundEscrow } = params;
   const nowMs = Date.now();
   let changed = false;
 
-  // 1A. Enforce 30s grace period for short-duration (< 60m) and immediate start for >= 60m rentals
-  for (const sess of sessions) {
-    if (sess.status === 'READY_TO_START') {
-      const isLongDuration = sess.durationMinutes >= 60;
-      const createdMs = new Date(sess.createdAt || sess.purchasedAt || nowMs).getTime();
-      const maxGraceMs = isLongDuration ? createdMs : createdMs + 30000;
-      const activateMs = sess.activateBeforeAt
-        ? Math.min(new Date(sess.activateBeforeAt).getTime(), maxGraceMs)
-        : maxGraceMs;
-
-      if (activateMs <= nowMs) {
-        const startTimeMs = activateMs;
-        sess.status = 'ACTIVE';
-        sess.preflightChecked = true;
-        sess.startedAt = new Date(startTimeMs).toISOString();
-        sess.endsAt = new Date(startTimeMs + sess.durationMinutes * 60000).toISOString();
-        sess.lastHeartbeatAt = new Date(nowMs).toISOString();
-        changed = true;
-
-        auditLogs.unshift({
-          id: `rlog_auto_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-          timestamp: new Date(nowMs).toISOString(),
-          severity: 'INFO',
-          eventType: 'SESSION_STARTED',
-          sessionId: sess.id,
-          slotId: sess.slotId,
-          userId: sess.userId,
-          userName: sess.userName,
-          softwareName: sess.softwareName,
-          message: isLongDuration
-            ? `Démarrage automatique immédiat (Option 2 · Durée ≥ 1h : ${sess.durationLabel}).`
-            : `Démarrage automatique forcé après expiration du délai de grâce de 30s (${sess.durationLabel}).`,
-        });
-      }
+  // 1A. Ensure slots only track currently ACTIVE sessions (READY_TO_START or finished sessions never lock a slot)
+  const activeSessionIdSet = new Set(sessions.filter((s) => s.status === 'ACTIVE').map((s) => s.id));
+  for (const slot of slots) {
+    const prevIds = Array.isArray(slot.activeSessionIds) ? slot.activeSessionIds : [];
+    const filteredIds = prevIds.filter((id) => activeSessionIdSet.has(id));
+    if (filteredIds.length !== prevIds.length) {
+      slot.activeSessionIds = filteredIds;
+      changed = true;
+    }
+    if (slot.status === 'RENTED' && filteredIds.length < slot.maxConcurrentSessions) {
+      slot.status = isSlotLicenseExpired(slot, nowMs) ? 'MAINTENANCE' : 'AVAILABLE';
+      slot.cooldownEndsAt = null;
+      changed = true;
     }
   }
 
@@ -493,12 +608,15 @@ export function reconcileRentalLifecycle(params: {
         });
       }
 
-      // Free slot or trigger PC-Change Cooldown
+      // Free slot, lock if master license expired, or trigger PC-Change Cooldown
       const slot = slots.find((sl) => sl.id === sess.slotId);
       if (slot) {
         slot.activeSessionIds = (slot.activeSessionIds || []).filter((id) => id !== sess.id);
         if (slot.activeSessionIds.length === 0 && slot.status === 'RENTED') {
-          if (sess.accessMode === 'POOL_DIRECT_LOGIN' && slot.pcCooldownMinutes > 0) {
+          if (isSlotLicenseExpired(slot, nowMs)) {
+            slot.status = 'MAINTENANCE';
+            slot.cooldownEndsAt = null;
+          } else if (sess.accessMode === 'POOL_DIRECT_LOGIN' && slot.pcCooldownMinutes > 0) {
             slot.status = 'COOLDOWN';
             slot.cooldownEndsAt = new Date(nowMs + slot.pcCooldownMinutes * 60000).toISOString();
             auditLogs.unshift({
@@ -519,12 +637,37 @@ export function reconcileRentalLifecycle(params: {
     }
   }
 
-  // 2. Lift COOLDOWN slots whose timer finished
+  // 2. Lift COOLDOWN slots whose timer finished (unless master license expired)
   for (const slot of slots) {
     if (slot.status === 'COOLDOWN' && slot.cooldownEndsAt && new Date(slot.cooldownEndsAt).getTime() <= nowMs) {
-      slot.status = 'AVAILABLE';
+      slot.status = isSlotLicenseExpired(slot, nowMs) ? 'MAINTENANCE' : 'AVAILABLE';
       slot.cooldownEndsAt = null;
       changed = true;
+    }
+  }
+
+  // 3. Auto-lock idle slots whose master license expiresAt has passed
+  for (const slot of slots) {
+    if (
+      isSlotLicenseExpired(slot, nowMs) &&
+      (slot.activeSessionIds?.length || 0) === 0 &&
+      slot.status !== 'MAINTENANCE' &&
+      slot.status !== 'LOCKED_ABUSE'
+    ) {
+      const offer = offers.find((o) => o.id === slot.softwareId);
+      slot.status = 'MAINTENANCE';
+      slot.cooldownEndsAt = null;
+      slot.lastIncidentNote = 'Licence maître expirée à échéance — renouvellement requis';
+      changed = true;
+      auditLogs.unshift({
+        id: `rlog_exp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        timestamp: new Date(nowMs).toISOString(),
+        severity: 'WARNING',
+        eventType: 'SLOT_EXPIRED_LOCKED',
+        slotId: slot.id,
+        softwareName: offer?.name || slot.softwareId,
+        message: `Licence maître "${slot.accountLabel}" expirée (${new Date(slot.expiresAt).toLocaleDateString('fr-FR')}). Bascule automatique en Maintenance.`,
+      });
     }
   }
 

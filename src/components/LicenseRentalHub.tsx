@@ -82,6 +82,20 @@ function formatCountdownHMS(ms: number): string {
   return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+function formatWaitTimeFR(totalSeconds: number): string {
+  const safe = Math.max(1, Math.ceil(totalSeconds));
+  const hrs = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  if (hrs > 0) {
+    return mins > 0 ? `${hrs} h ${mins} min` : `${hrs} h`;
+  }
+  if (mins > 0) {
+    return secs > 0 ? `${mins} min ${secs} s` : `${mins} min`;
+  }
+  return `${secs} s`;
+}
+
 export const LicenseRentalHub: React.FC<LicenseRentalHubProps> = ({
   currentUser,
   currency,
@@ -113,10 +127,20 @@ export const LicenseRentalHub: React.FC<LicenseRentalHubProps> = ({
   const [bookingError, setBookingError] = useState('');
 
   // Pre-Flight start & launcher state
-  const [preflightChecks, setPreflightChecks] = useState<Record<string, boolean>>({});
   const [startingId, setStartingId] = useState<string | null>(null);
   const [extendingId, setExtendingId] = useState<string | null>(null);
   const [checkoutId, setCheckoutId] = useState<string | null>(null);
+  const [busyCockpitById, setBusyCockpitById] = useState<
+    Record<string, { message: string; remainingSeconds?: number; nextAvailableAt?: string | null }>
+  >({});
+  const [postBookingNotice, setPostBookingNotice] = useState<{
+    softwareName: string;
+    durationLabel: string;
+    message: string;
+    occupied: boolean;
+    remainingSeconds: number;
+    nextAvailableAt?: string | null;
+  } | null>(null);
   const [launcherModalData, setLauncherModalData] = useState<{
     session: RentalSession;
     script: string;
@@ -182,6 +206,15 @@ export const LicenseRentalHub: React.FC<LicenseRentalHubProps> = ({
       if (currentUser) {
         const sess = await api.getMyRentalSessions();
         setMySessions(sess);
+        setBusyCockpitById((prev) => {
+          const next = { ...prev };
+          for (const s of sess) {
+            if (s.status !== 'READY_TO_START' || !s.serverOccupancy?.occupied) {
+              delete next[s.id];
+            }
+          }
+          return next;
+        });
       } else {
         setMySessions([]);
       }
@@ -202,10 +235,10 @@ export const LicenseRentalHub: React.FC<LicenseRentalHubProps> = ({
     });
   }, [loadData]);
 
-  // Periodic background refresh & heartbeat (4s when READY_TO_START 30s grace is ticking, else 20s)
+  // Periodic background refresh & heartbeat (3s when READY_TO_START reservations exist, else 20s)
   useEffect(() => {
     const activeSessions = mySessions.filter((s) => s.status === 'ACTIVE');
-    const hasReadyGrace = mySessions.some((s) => s.status === 'READY_TO_START');
+    const hasReadyReservations = mySessions.some((s) => s.status === 'READY_TO_START');
     const interval = setInterval(() => {
       loadData();
       if (currentUser && activeSessions.length > 0) {
@@ -214,7 +247,7 @@ export const LicenseRentalHub: React.FC<LicenseRentalHubProps> = ({
           api.heartbeatRentalSession(s.id, fp).catch(() => {});
         });
       }
-    }, hasReadyGrace ? 4000 : 20000);
+    }, hasReadyReservations ? 3000 : 20000);
     return () => clearInterval(interval);
   }, [currentUser, mySessions, loadData]);
 
@@ -274,17 +307,25 @@ export const LicenseRentalHub: React.FC<LicenseRentalHubProps> = ({
       if (onUserUpdated && currentUser) {
         onUserUpdated({ ...currentUser, wallet_balance: res.wallet_balance });
       }
+      const isOccupied = Boolean(res.serverOccupancy?.occupied);
       if (onAddNotification) {
         onAddNotification({
-          type: 'success',
-          title:
-            res.session?.status === 'ACTIVE'
-              ? 'Session Activée Immédiatement'
-              : 'Poste Réservé (30s pour démarrer)',
+          type: isOccupied ? 'warning' : 'success',
+          title: isOccupied
+            ? 'Réservation Enregistrée (En attente)'
+            : 'Réservation Confirmée · Chrono en Pause',
           message: res.message,
-          badge: res.session?.status === 'ACTIVE' ? 'ACTIF' : 'LOCATION',
+          badge: isOccupied ? 'ATTENTE' : 'PRÊT',
         });
       }
+      setPostBookingNotice({
+        softwareName: bookingOffer.name,
+        durationLabel: bookingTier.label,
+        message: res.message,
+        occupied: isOccupied,
+        remainingSeconds: res.serverOccupancy?.remainingSeconds || 0,
+        nextAvailableAt: res.serverOccupancy?.nextAvailableAt,
+      });
       trackUserEvent('RENTAL_SESSION_STARTED', {
         page: 'rentals',
         actionLabel: `Réservation ${bookingOffer.name} (${bookingTier.label}) - ${selectedConnectionOption}`,
@@ -301,37 +342,42 @@ export const LicenseRentalHub: React.FC<LicenseRentalHubProps> = ({
   };
 
   const handleStartSession = async (session: RentalSession) => {
-    if (!preflightChecks[session.id]) {
-      if (onAddNotification) {
-        onAddNotification({
-          type: 'warning',
-          title: 'Check-list requise',
-          message: 'Cochez d’abord la confirmation de préparation pilotes USB avant de démarrer le chronomètre.',
-        });
-      }
-      return;
-    }
     setStartingId(session.id);
     try {
       const res = await api.startRentalSession(session.id, {
         preflightChecked: true,
         deviceFingerprint: getBrowserDeviceFingerprint(),
       });
+      setBusyCockpitById((prev) => {
+        const next = { ...prev };
+        delete next[session.id];
+        return next;
+      });
       if (onAddNotification) {
         onAddNotification({
           type: 'success',
-          title: 'Chronomètre Démarré',
+          title: 'Accès Activés · Chrono Démarré',
           message: res.message,
           badge: 'ACTIF',
         });
       }
       await loadData();
     } catch (err: any) {
+      if (err?.busy) {
+        setBusyCockpitById((prev) => ({
+          ...prev,
+          [session.id]: {
+            message: err.message,
+            remainingSeconds: err.remainingSeconds,
+            nextAvailableAt: err.nextAvailableAt,
+          },
+        }));
+      }
       if (onAddNotification) {
         onAddNotification({
-          type: 'error',
-          title: 'Démarrage impossible',
-          message: err.message || 'Erreur lors du lancement.',
+          type: err?.busy ? 'warning' : 'error',
+          title: err?.busy ? 'Outil actuellement occupé' : 'Activation impossible',
+          message: err.message || 'Erreur lors de l’activation.',
         });
       }
     } finally {
@@ -457,7 +503,7 @@ export const LicenseRentalHub: React.FC<LicenseRentalHubProps> = ({
             </h1>
 
             <p className="text-sm text-slate-300 leading-relaxed max-w-2xl">
-              UnlockTool, TSM PRO, Pandora Digital, Chimera PRO, Borneo Schematics : sélectionnez la durée exacte de votre intervention (<strong>10m, 20m, 30m, 1h, 2h</strong> en relais USB Cloud instantané ou <strong>6h à 7 jours</strong> en poste dédié), préparez vos pilotes tranquillement et ne démarrez le chronomètre qu’au 1er clic.
+              UnlockTool, TSM PRO, Pandora Digital, Chimera PRO, Borneo Schematics : réservez la durée voulue (<strong>10m à 7 jours</strong>) sans bloquer votre temps à l’avance. L’outil n’est occupé et votre chronomètre ne démarre que lorsque vous activez vos identifiants ou votre script dans <strong>Mes Commandes</strong>.
             </p>
 
             {/* Quiet inline key benefits (Zero-pill metadata) */}
@@ -559,6 +605,47 @@ export const LicenseRentalHub: React.FC<LicenseRentalHubProps> = ({
         </div>
       )}
 
+      {postBookingNotice && (
+        <div className={`rounded-2xl border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+          postBookingNotice.occupied
+            ? 'border-amber-500/40 bg-amber-500/10 text-amber-100'
+            : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-100'
+        }`}>
+          <div className="space-y-1 text-xs">
+            <div className="font-black text-sm flex items-center gap-2">
+              {postBookingNotice.occupied ? (
+                <Clock className="w-4 h-4 text-amber-400 shrink-0" />
+              ) : (
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              )}
+              <span>
+                Réservation confirmée : {postBookingNotice.softwareName} ({postBookingNotice.durationLabel})
+              </span>
+            </div>
+            <p className="opacity-90 leading-relaxed">{postBookingNotice.message}</p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {onNavigateTab && (
+              <button
+                type="button"
+                onClick={() => onNavigateTab('orders')}
+                className="px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs whitespace-nowrap cursor-pointer"
+              >
+                Aller dans « Mes Commandes »
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setPostBookingNotice(null)}
+              className="p-2 rounded-xl bg-slate-900/70 hover:bg-slate-800 text-slate-300 cursor-pointer"
+              title="Fermer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* =================================================================== */}
       {/* ACTIVE & READY-TO-START SESSION COCKPIT                             */}
       {/* =================================================================== */}
@@ -580,31 +667,39 @@ export const LicenseRentalHub: React.FC<LicenseRentalHubProps> = ({
             {activeCockpitSessions.map((sess) => {
               const offer = offers.find((o) => o.id === sess.softwareId);
               const isReady = sess.status === 'READY_TO_START';
-              const createdMs = new Date(sess.createdAt || sess.purchasedAt || nowMs).getTime();
-              const defaultGraceEnd = sess.durationMinutes >= 60 ? createdMs : createdMs + 30000;
-              const graceEndMs = sess.activateBeforeAt
-                ? Math.min(new Date(sess.activateBeforeAt).getTime(), defaultGraceEnd)
-                : defaultGraceEnd;
-              const graceRemainMs = Math.max(0, graceEndMs - nowMs);
-              const graceRemainSec = Math.ceil(graceRemainMs / 1000);
+              const busyInfo = busyCockpitById[sess.id];
+              const nextAvailStr = busyInfo?.nextAvailableAt || sess.serverOccupancy?.nextAvailableAt;
+              const liveWaitSec = nextAvailStr
+                ? Math.max(0, Math.ceil((new Date(nextAvailStr).getTime() - nowMs) / 1000))
+                : (busyInfo?.remainingSeconds ?? sess.serverOccupancy?.remainingSeconds ?? 0);
+              const isBusyOccupied = isReady && Boolean(busyInfo || sess.serverOccupancy?.occupied);
+              const liveWaitMsg =
+                liveWaitSec > 0
+                  ? `Un autre utilisateur est actuellement connecté sur cet outil. Veuillez patienter encore ${formatWaitTimeFR(liveWaitSec)} avant de vous connecter.`
+                  : busyInfo?.message || sess.serverOccupancy?.waitMessage || 'Vérification de la disponibilité en cours…';
+
               const endsMs = sess.endsAt ? new Date(sess.endsAt).getTime() : nowMs;
               const remainMs = Math.max(0, endsMs - nowMs);
               const totalMs = Math.max(60000, sess.durationMinutes * 60000);
               const pctRemain = isReady
-                ? Math.min(100, Math.max(0, Math.round((graceRemainMs / 30000) * 100)))
+                ? 100
                 : Math.min(100, Math.max(0, Math.round((remainMs / totalMs) * 100)));
 
               return (
                 <div
                   key={sess.id}
                   className={`rounded-2xl border p-5 space-y-4 bg-slate-900/95 ${
-                    isReady ? 'border-amber-500/40' : 'border-emerald-500/40'
+                    isReady
+                      ? isBusyOccupied
+                        ? 'border-amber-500/40'
+                        : 'border-sky-500/40'
+                      : 'border-emerald-500/40'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 font-['JetBrains_Mono']">
-                        {sess.id} · {sess.accessMode === 'CLOUD_USB_BRIDGE' ? 'Relais USB Cloud' : 'Poste Direct'}
+                        {sess.id} · {sess.accessMode === 'CLOUD_USB_BRIDGE' ? 'Relais USB Cloud' : 'Accès Direct'}
                       </div>
                       <h3 className="text-base font-black text-slate-100 truncate mt-0.5">
                         {sess.softwareName} — {sess.durationLabel}
@@ -618,8 +713,16 @@ export const LicenseRentalHub: React.FC<LicenseRentalHubProps> = ({
 
                     <div className="text-right shrink-0 font-['JetBrains_Mono'] tabular-nums">
                       {isReady ? (
-                        <span className="inline-block px-3 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-black animate-pulse">
-                          {graceRemainSec > 0 ? `AUTO-START ${graceRemainSec}s` : 'ACTIVATION...'}
+                        <span className={`inline-block px-3 py-1 rounded-lg border text-xs font-black ${
+                          isBusyOccupied
+                            ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                            : 'bg-sky-500/15 border-sky-500/40 text-sky-300'
+                        }`}>
+                          {isBusyOccupied
+                            ? liveWaitSec > 0
+                              ? `OCCUPÉ · ~${formatWaitTimeFR(liveWaitSec)}`
+                              : 'VÉRIFICATION...'
+                            : 'CHRONO EN PAUSE'}
                         </span>
                       ) : (
                         <div className="text-2xl font-black text-emerald-400 tracking-tight">
@@ -627,7 +730,11 @@ export const LicenseRentalHub: React.FC<LicenseRentalHubProps> = ({
                         </div>
                       )}
                       <div className="text-[10px] text-slate-400 mt-0.5">
-                        {isReady ? 'Délai de grâce 30s' : 'Temps restant'}
+                        {isReady
+                          ? isBusyOccupied
+                            ? 'En attente de disponibilité'
+                            : 'Démarre dès votre activation'
+                          : 'Temps restant'}
                       </div>
                     </div>
                   </div>
@@ -636,7 +743,13 @@ export const LicenseRentalHub: React.FC<LicenseRentalHubProps> = ({
                   <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
                     <div
                       className={`h-full transition-all duration-500 ${
-                        isReady ? 'bg-amber-400' : pctRemain < 20 ? 'bg-rose-500' : 'bg-emerald-400'
+                        isReady
+                          ? isBusyOccupied
+                            ? 'bg-amber-400'
+                            : 'bg-sky-400'
+                          : pctRemain < 20
+                            ? 'bg-rose-500'
+                            : 'bg-emerald-400'
                       }`}
                       style={{ width: `${pctRemain}%` }}
                     />
@@ -644,27 +757,18 @@ export const LicenseRentalHub: React.FC<LicenseRentalHubProps> = ({
 
                   {isReady ? (
                     <div className="space-y-3 rounded-xl bg-slate-950/80 border border-slate-800 p-3.5">
-                      <div className="text-xs font-bold text-slate-200">
-                        Check-list Pre-Flight avant de lancer le chrono :
-                      </div>
-                      <ul className="space-y-1 text-[11px] text-slate-400 list-disc list-inside">
-                        {(offer?.driverChecklist || ['Logiciel installé et pilotes USB prêts sur votre PC Windows.']).map(
-                          (item, idx) => (
-                            <li key={idx}>{item}</li>
-                          )
-                        )}
-                      </ul>
-                      <label className="flex items-start gap-2.5 pt-1 cursor-pointer text-xs text-slate-200 font-semibold">
-                        <input
-                          type="checkbox"
-                          checked={!!preflightChecks[sess.id]}
-                          onChange={(e) =>
-                            setPreflightChecks((prev) => ({ ...prev, [sess.id]: e.target.checked }))
-                          }
-                          className="mt-0.5 accent-emerald-500 w-4 h-4 shrink-0"
-                        />
-                        <span>Mon téléphone et mes pilotes USB sont prêts : démarrer le chronomètre maintenant.</span>
-                      </label>
+                      {isBusyOccupied ? (
+                        <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 p-3 text-xs text-amber-200 space-y-1">
+                          <div className="font-bold">{liveWaitMsg}</div>
+                          <div className="text-[11px] opacity-85">
+                            Votre réservation est conservée sans consommer votre temps.
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="text-xs text-slate-300 leading-relaxed">
+                          L’outil est libre. Votre temps ne démarre que lorsque vous activez vos identifiants ou votre script. Aucune annulation ni remboursement après paiement.
+                        </div>
+                      )}
 
                       <div className="flex flex-wrap items-center gap-2 pt-1">
                         {offer?.downloadUrl && (
@@ -681,13 +785,28 @@ export const LicenseRentalHub: React.FC<LicenseRentalHubProps> = ({
                         )}
                         <button
                           type="button"
-                          disabled={startingId === sess.id || !preflightChecks[sess.id]}
+                          disabled={startingId === sess.id}
                           onClick={() => handleStartSession(sess)}
                           className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 text-xs font-black whitespace-nowrap shrink-0 cursor-pointer"
                         >
                           <Play className="w-3.5 h-3.5" />
-                          <span>{startingId === sess.id ? 'Lancement...' : 'Démarrer ma session'}</span>
+                          <span>
+                            {startingId === sess.id
+                              ? 'Vérification...'
+                              : isBusyOccupied
+                                ? 'Vérifier & Activer'
+                                : 'Activer mes accès et démarrer'}
+                          </span>
                         </button>
+                        {onNavigateTab && (
+                          <button
+                            type="button"
+                            onClick={() => onNavigateTab('orders')}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-sky-300 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer"
+                          >
+                            <span>Gérer dans Mes Commandes</span>
+                          </button>
+                        )}
                       </div>
                     </div>
                   ) : (
@@ -872,13 +991,15 @@ export const LicenseRentalHub: React.FC<LicenseRentalHubProps> = ({
                       }`}
                     >
                       {availableNow > 0
-                        ? `${availableNow} poste(s) libre(s)`
+                        ? 'Disponible maintenant'
                         : av?.nextAvailableAt
-                          ? `Libre ~${new Date(av.nextAvailableAt).toLocaleTimeString('fr-FR', {
+                          ? `En cours (~${new Date(av.nextAvailableAt).toLocaleTimeString('fr-FR', {
                               hour: '2-digit',
                               minute: '2-digit',
-                            })}`
-                          : 'Occupé'}
+                            })}) · Réservable`
+                          : (av?.totalSlots ?? 0) > 0
+                            ? 'En cours · Réservable'
+                            : 'Maintenance'}
                     </span>
                   </div>
 
@@ -956,11 +1077,15 @@ export const LicenseRentalHub: React.FC<LicenseRentalHubProps> = ({
 
                       <button
                         type="button"
-                        disabled={!rentalEnabled || availableNow === 0}
+                        disabled={!rentalEnabled || (av?.totalSlots ?? 0) === 0}
                         onClick={() => openBookModal(offer, selectedTier)}
                         className="px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-black text-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                       >
-                        {availableNow > 0 ? 'Louer ce créneau' : 'Complet'}
+                        {(av?.totalSlots ?? 0) === 0
+                          ? 'Maintenance'
+                          : availableNow > 0
+                            ? 'Louer ce créneau'
+                            : 'Réserver maintenant'}
                       </button>
                     </div>
                   )}
@@ -1049,7 +1174,7 @@ export const LicenseRentalHub: React.FC<LicenseRentalHubProps> = ({
             <div className="flex items-start justify-between gap-3">
               <div>
                 <div className="text-[11px] font-bold uppercase tracking-wider text-sky-400 font-['JetBrains_Mono']">
-                  RÉSERVATION POSTE MAÎTRE
+                  RÉSERVATION DE LOGICIEL
                 </div>
                 <h3 className="text-lg font-black text-slate-100 mt-0.5">
                   {bookingOffer.name} · {bookingTier.label}
@@ -1088,16 +1213,18 @@ export const LicenseRentalHub: React.FC<LicenseRentalHubProps> = ({
                   )}
                 </strong>
               </div>
-              <div className="text-[11px] text-slate-400 pt-1">
-                {bookingTier.durationMinutes >= 60 ? (
-                  <span className="text-emerald-300 font-semibold">
-                    Démarrage immédiat (≥ 1h) : votre chronomètre démarrera automatiquement dès la confirmation du paiement.
-                  </span>
-                ) : (
-                  <span className="text-amber-300 font-semibold">
-                    Délai de grâce de 30s : cliquez sur « Démarrer » dans les 30 secondes suivant l'achat, sinon votre chronomètre démarrera automatiquement.
-                  </span>
+              <div className="text-[11px] text-slate-300 pt-1 space-y-1">
+                <div className="text-sky-300 font-semibold">
+                  L’outil ne sera occupé et votre temps ne démarrera qu’au moment où vous activerez vos identifiants ou votre script dans « Mes Commandes ».
+                </div>
+                {(availability[bookingOffer.id]?.availableNowSlots ?? 0) === 0 && (
+                  <div className="text-amber-300 font-semibold">
+                    Un autre utilisateur est actuellement connecté sur cet outil. Votre réservation sera enregistrée et vous serez notifié dès qu’il sera libre.
+                  </div>
                 )}
+                <div className="text-slate-400">
+                  Aucune annulation ni remboursement n’est possible après paiement.
+                </div>
               </div>
             </div>
 

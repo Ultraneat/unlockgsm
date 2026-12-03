@@ -13,11 +13,15 @@ import {
 import {
   InternalMasterSlotRecord,
   computeOfferAvailability,
+  computeSoftwareSlotOccupancy,
   createDefaultMasterSlots,
   createDefaultRentalSoftwareOffers,
   decryptVaultCredential,
   encryptVaultCredential,
+  formatWaitTimeFR,
+  isSlotLicenseExpired,
   maskLoginHint,
+  normalizeSlotExpiresAt,
   reconcileRentalLifecycle,
   signEphemeralSessionToken,
 } from './server/rentalEngine.ts';
@@ -2434,11 +2438,6 @@ async function hydrateFromSupabase() {
         downloadUrl: s.downloadUrl || offer?.downloadUrl || '',
         powershellScript: s.powershellScript || fallbackScript,
         bridgeHostLabel: s.bridgeHostLabel || slot?.bridgeHostLabel || 'Relay-BJ-Node01',
-        activateBeforeAt:
-          s.activateBeforeAt ||
-          (s.durationMinutes < 60
-            ? new Date(new Date(s.createdAt).getTime() + 30000).toISOString()
-            : s.createdAt),
       };
     });
 
@@ -7811,11 +7810,37 @@ Date Audit      : ${dateStr}`;
 
     const enhanced = mine.map((s) => {
       const slot = rentalMasterSlots.find((sl) => sl.id === s.slotId);
-      const creds = slot?.encryptedSecretPayload ? decryptVaultCredential(slot.encryptedSecretPayload) : null;
       const offer = rentalOffers.find((o) => o.id === s.softwareId);
+
+      if (s.status === 'READY_TO_START') {
+        const occ = computeSoftwareSlotOccupancy({
+          softwareId: s.softwareId,
+          accessMode: s.accessMode,
+          slots: rentalMasterSlots,
+          sessions: rentalSessions,
+        });
+        return {
+          ...s,
+          connectionOption: s.connectionOption || 'OPTION_B_CREDENTIALS',
+          directLoginUsername: 'Verrouillé jusqu’à activation',
+          directLoginPassword: '',
+          downloadUrl: offer?.downloadUrl || '',
+          powershellScript:
+            '# Activez votre réservation pour générer votre script et démarrer votre chronomètre.',
+          bridgeHostLabel: slot?.bridgeHostLabel || 'Relay-BJ-Node01',
+          serverOccupancy: {
+            occupied: occ.occupied,
+            remainingSeconds: occ.remainingSeconds,
+            nextAvailableAt: occ.nextAvailableAt,
+            waitMessage: occ.waitMessage || undefined,
+          },
+        };
+      }
+
+      const creds = slot?.encryptedSecretPayload ? decryptVaultCredential(slot.encryptedSecretPayload) : null;
       const isUsb = s.accessMode === 'CLOUD_USB_BRIDGE';
       const powershellScript = isUsb
-        ? `# NextGenUnlockGSM · Relais USB Cloud Session ${s.id}\n$Token = "${s.ephemeralToken}"\n$NodeHost = "${slot?.bridgeHostLabel || 'Relay-BJ-Node01'}"\nWrite-Host "[NextGen USB Bridge] Tunnel chiffre ouvert vers $NodeHost pour ${s.softwareName}..." -ForegroundColor Cyan\nWrite-Host "Jeton actif jusqu'a : ${s.endsAt || 'En attente demarrage'}" -ForegroundColor Green\n# Connectez votre telephone en mode EDL / BROM / MTP sur le port USB local.`
+        ? `# NextGenUnlockGSM · Relais USB Cloud Session ${s.id}\n$Token = "${s.ephemeralToken}"\n$NodeHost = "${slot?.bridgeHostLabel || 'Relay-BJ-Node01'}"\nWrite-Host "[NextGen USB Bridge] Tunnel chiffre ouvert vers $NodeHost pour ${s.softwareName}..." -ForegroundColor Cyan\nWrite-Host "Jeton actif jusqu'a : ${s.endsAt || 'En cours'}" -ForegroundColor Green\n# Connectez votre telephone en mode EDL / BROM / MTP sur le port USB local.`
         : `# NextGenUnlockGSM · Session Pool Direct ${s.id}\n$Token = "${s.ephemeralToken}"\n$AccountId = "${creds?.username || slot?.maskedLoginHint || 'pool-account'}"\nWrite-Host "[NextGen Launcher] Verification OK. Demarrage ${offer?.brand || s.softwareName}..." -ForegroundColor Cyan\nWrite-Host "Identifiant assigne : $AccountId | Jeton : $Token" -ForegroundColor Yellow`;
 
       return {
@@ -7832,17 +7857,17 @@ Date Audit      : ${dateStr}`;
     res.json(enhanced);
   });
 
-  // Book a Software Rental Session (atomic slot lock + escrow hold + HMAC ephemeral token)
+  // Book a Software Rental Session (Creates READY_TO_START reservation WITHOUT occupying any tool slot until actual activation)
   app.post('/api/rentals/book', async (req, res) => {
     const user = getAuthUser(req);
     if (!user) {
-      return res.status(401).json({ error: 'Veuillez vous connecter pour louer une licence.' });
+      return res.status(401).json({ error: 'Veuillez vous connecter pour réserver cet outil.' });
     }
     runRentalReconcileCycle();
 
     const adv = getAdvantageSettings();
     if (adv.licenseRentalEnabled === false) {
-      return res.status(403).json({ error: 'Le service de location de licences est actuellement désactivé par l’administrateur.' });
+      return res.status(403).json({ error: 'Le service de location de logiciels est actuellement désactivé par l’administrateur.' });
     }
 
     const { softwareId, durationTierId, promoCode, connectionOption, deviceFingerprint } = req.body || {};
@@ -7862,32 +7887,26 @@ Date Audit      : ${dateStr}`;
       return res.status(403).json({ error: 'Les micro-sessions (10 min à 2h) sont actuellement désactivées par l’administrateur.' });
     }
 
-    // Atomic slot selection respecting access mode & concurrency limits
-    const eligibleSlots = rentalMasterSlots.filter((sl) => {
-      if (sl.softwareId !== offer.id) return false;
-      if (sl.status !== 'AVAILABLE' && !(sl.status === 'RENTED' && (sl.activeSessionIds?.length || 0) < sl.maxConcurrentSessions)) {
-        return false;
-      }
-      if (tier.accessMode === 'CLOUD_USB_BRIDGE' && !sl.supportsUsbBridge) {
-        return false;
-      }
-      return true;
-    });
-
-    // Fallback to any AVAILABLE slot for offer if strict mode had none and POOL_DIRECT_LOGIN is available
-    const selectedSlot =
-      eligibleSlots[0] ||
-      rentalMasterSlots.find(
-        (sl) =>
-          sl.softwareId === offer.id &&
-          (sl.status === 'AVAILABLE' || (sl.status === 'RENTED' && (sl.activeSessionIds?.length || 0) < sl.maxConcurrentSessions))
-      );
-
-    if (!selectedSlot) {
+    // Require at least one operational slot (even if currently busy with another user)
+    const operationalSlots = rentalMasterSlots.filter(
+      (sl) => sl.softwareId === offer.id && sl.status !== 'MAINTENANCE' && sl.status !== 'LOCKED_ABUSE'
+    );
+    if (operationalSlots.length === 0) {
       return res.status(409).json({
-        error: `Tous les postes maîtres pour ${offer.name} sont actuellement occupés ou en cooldown éditeur.`,
+        error: `Cet outil (${offer.name}) est momentanément en maintenance. Veuillez réessayer plus tard.`,
       });
     }
+
+    const candidateSlot =
+      operationalSlots.find((sl) => tier.accessMode !== 'CLOUD_USB_BRIDGE' || sl.supportsUsbBridge) ||
+      operationalSlots[0];
+
+    const occ = computeSoftwareSlotOccupancy({
+      softwareId: offer.id,
+      accessMode: tier.accessMode,
+      slots: rentalMasterSlots,
+      sessions: rentalSessions,
+    });
 
     const isProUser =
       adv.technicianDiscountEnabled !== false &&
@@ -7933,7 +7952,7 @@ Date Audit      : ${dateStr}`;
       });
     }
 
-    // Deduct balance atomically
+    // Deduct balance atomically (no cancellation/refund after booking)
     user.wallet_balance -= totalDebitXof;
     if (currentUser && currentUser.id === user.id) {
       currentUser.wallet_balance = user.wallet_balance;
@@ -7941,27 +7960,20 @@ Date Audit      : ${dateStr}`;
 
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
-    const isLongDuration = tier.durationMinutes >= 60;
     const sessionId = `RENT-${nowMs.toString().slice(-6)}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
-    const ephemeralToken = signEphemeralSessionToken(sessionId, user.id, selectedSlot.id);
+    const ephemeralToken = signEphemeralSessionToken(sessionId, user.id, candidateSlot.id);
 
     const fpHash =
-      isLongDuration && typeof deviceFingerprint === 'string' && deviceFingerprint.trim().length >= 6
+      typeof deviceFingerprint === 'string' && deviceFingerprint.trim().length >= 6
         ? crypto.createHash('sha256').update(deviceFingerprint.trim()).digest('hex').slice(0, 24)
         : null;
-
-    const creds = selectedSlot?.encryptedSecretPayload ? decryptVaultCredential(selectedSlot.encryptedSecretPayload) : null;
-    const isUsb = tier.accessMode === 'CLOUD_USB_BRIDGE';
-    const powershellScript = isUsb
-      ? `# NextGenUnlockGSM · Relais USB Cloud Session ${sessionId}\n$Token = "${ephemeralToken}"\n$NodeHost = "${selectedSlot?.bridgeHostLabel || 'Relay-BJ-Node01'}"\nWrite-Host "[NextGen USB Bridge] Tunnel chiffre ouvert vers $NodeHost pour ${offer.name}..." -ForegroundColor Cyan\n# Connectez votre telephone en mode EDL / BROM / MTP sur le port USB local.`
-      : `# NextGenUnlockGSM · Session Pool Direct ${sessionId}\n$Token = "${ephemeralToken}"\n$AccountId = "${creds?.username || selectedSlot?.maskedLoginHint || 'pool-account'}"\nWrite-Host "[NextGen Launcher] Verification OK. Demarrage ${offer.brand || offer.name}..." -ForegroundColor Cyan\nWrite-Host "Identifiant assigne : $AccountId | Jeton : $Token" -ForegroundColor Yellow`;
 
     const newSession: RentalSession = {
       id: sessionId,
       softwareId: offer.id,
       softwareName: offer.name,
-      slotId: selectedSlot.id,
-      slotLabel: selectedSlot.accountLabel,
+      slotId: candidateSlot.id,
+      slotLabel: candidateSlot.accountLabel,
       userId: user.id,
       userName: user.name,
       userEmail: user.email,
@@ -7969,13 +7981,13 @@ Date Audit      : ${dateStr}`;
       durationTierId: tier.id,
       durationLabel: tier.label,
       durationMinutes: tier.durationMinutes,
-      accessMode: selectedSlot.supportsUsbBridge && tier.accessMode === 'CLOUD_USB_BRIDGE' ? 'CLOUD_USB_BRIDGE' : tier.accessMode,
+      accessMode: candidateSlot.supportsUsbBridge && tier.accessMode === 'CLOUD_USB_BRIDGE' ? 'CLOUD_USB_BRIDGE' : tier.accessMode,
       connectionOption: chosenOption,
-      directLoginUsername: creds?.username || selectedSlot.accountLabel || 'compte_officiel_gsm',
-      directLoginPassword: creds?.secret || 'AccessPass#' + sessionId.slice(-4),
+      directLoginUsername: 'Verrouillé jusqu’à activation',
+      directLoginPassword: '',
       downloadUrl: offer.downloadUrl || '',
-      powershellScript,
-      bridgeHostLabel: selectedSlot.bridgeHostLabel || 'Relay-BJ-Node01',
+      powershellScript: '# Activez votre réservation pour générer votre script et démarrer votre chronomètre.',
+      bridgeHostLabel: candidateSlot.bridgeHostLabel || 'Relay-BJ-Node01',
       pricePaidXof: finalRentalPriceXof,
       escrowHeldXof,
       escrowStatus: escrowHeldXof > 0 ? 'HELD' : 'NONE',
@@ -7985,26 +7997,21 @@ Date Audit      : ${dateStr}`;
       promoDiscountXof,
       ephemeralToken,
       deviceFingerprintHash: fpHash,
-      preflightChecked: isLongDuration,
-      status: isLongDuration ? 'ACTIVE' : 'READY_TO_START',
+      preflightChecked: false,
+      status: 'READY_TO_START',
       createdAt: nowIso,
       purchasedAt: nowIso,
-      activateBeforeAt: isLongDuration ? nowIso : new Date(nowMs + 30000).toISOString(),
-      startedAt: isLongDuration ? nowIso : null,
-      endsAt: isLongDuration ? new Date(nowMs + tier.durationMinutes * 60000).toISOString() : null,
+      activateBeforeAt: undefined,
+      startedAt: null,
+      endsAt: null,
       endedAt: null,
-      lastHeartbeatAt: isLongDuration ? nowIso : null,
+      lastHeartbeatAt: null,
       extensionsCount: 0,
       extendedMinutesTotal: 0,
     };
 
-    // Lock Master Slot
-    selectedSlot.activeSessionIds = [...(selectedSlot.activeSessionIds || []), sessionId];
-    if (selectedSlot.activeSessionIds.length >= selectedSlot.maxConcurrentSessions) {
-      selectedSlot.status = 'RENTED';
-    }
-    selectedSlot.totalRentalsCount = (selectedSlot.totalRentalsCount || 0) + 1;
-    selectedSlot.totalRevenueXof = (selectedSlot.totalRevenueXof || 0) + finalRentalPriceXof;
+    // Track paid revenue on candidate slot, but DO NOT occupy the slot yet!
+    candidateSlot.totalRevenueXof = (candidateSlot.totalRevenueXof || 0) + finalRentalPriceXof;
 
     rentalSessions.unshift(newSession);
 
@@ -8032,11 +8039,11 @@ Date Audit      : ${dateStr}`;
         severity: 'INFO',
         eventType: 'SESSION_CREATED',
         sessionId,
-        slotId: selectedSlot.id,
+        slotId: candidateSlot.id,
         userId: user.id,
         userName: user.name,
         softwareName: offer.name,
-        message: `Réservation ${tier.label} (${newSession.accessMode}) verrouillée sur ${selectedSlot.accountLabel}.`,
+        message: 'Réservation créée en attente d’activation (outil non occupé).',
         ipAddress: req.ip,
       },
       {
@@ -8045,7 +8052,7 @@ Date Audit      : ${dateStr}`;
         severity: 'INFO',
         eventType: 'TOKEN_ISSUED',
         sessionId,
-        slotId: selectedSlot.id,
+        slotId: candidateSlot.id,
         userId: user.id,
         userName: user.name,
         softwareName: offer.name,
@@ -8053,38 +8060,35 @@ Date Audit      : ${dateStr}`;
       }
     );
 
-    if (isLongDuration) {
-      rentalAuditLogs.unshift({
-        id: `rlog_${nowMs}_c`,
-        timestamp: nowIso,
-        severity: 'INFO',
-        eventType: 'SESSION_STARTED',
-        sessionId,
-        slotId: selectedSlot.id,
-        userId: user.id,
-        userName: user.name,
-        softwareName: offer.name,
-        message: `Démarrage immédiat automatique (Option 2 · Durée ≥ 1h : ${tier.label}).`,
-        ipAddress: req.ip,
-      });
-    }
-
     await persistTransactionToSupabase(debitTxn);
     await persistProfileToSupabase(user);
     await persistUserRewardsSnapshotToSupabase(user);
     await persistRentalsStateToSupabase();
 
+    const serverOccupancy = {
+      occupied: occ.occupied,
+      remainingSeconds: occ.remainingSeconds,
+      nextAvailableAt: occ.nextAvailableAt,
+      waitMessage: occ.waitMessage || undefined,
+    };
+
+    const bookingMessage = occ.occupied
+      ? `Réservation ${offer.name} (${tier.label}) confirmée ! Votre temps n’a pas encore démarré. Un autre utilisateur utilise actuellement cet outil (encore ~${formatWaitTimeFR(occ.remainingSeconds)}). Vous serez notifié dans « Mes Commandes » dès qu’il sera libre.`
+      : `Réservation ${offer.name} (${tier.label}) confirmée ! L’outil n’est pas encore occupé et votre temps n’a pas démarré. Allez dans « Mes Commandes » pour activer vos accès quand vous êtes prêt.`;
+
     res.status(201).json({
       success: true,
-      session: newSession,
+      session: {
+        ...newSession,
+        serverOccupancy,
+      },
+      serverOccupancy,
       wallet_balance: user.wallet_balance,
-      message: isLongDuration
-        ? `Session ${offer.name} (${tier.label}) activée immédiatement ! Votre chronomètre est en cours.`
-        : `Session ${offer.name} (${tier.label}) réservée ! Vous avez 30 secondes pour cliquer sur « Démarrer », sinon le chronomètre démarrera automatiquement.`,
+      message: bookingMessage,
     });
   });
 
-  // Start Countdown on 1st Click + Bind Device Fingerprint + Verify Pre-Flight Checklist
+  // Activate Credentials / Script & Occupy Tool Slot On-Demand (Option 1 — First Ready, First Connected)
   app.post('/api/rentals/sessions/:id/start', async (req, res) => {
     const user = getAuthUser(req);
     if (!user) return res.status(401).json({ error: 'Authentification requise.' });
@@ -8106,13 +8110,35 @@ Date Audit      : ${dateStr}`;
     }
     if (sess.status !== 'READY_TO_START') {
       if (reconciled) await persistRentalsStateToSupabase();
-      return res.status(400).json({ error: `Impossible de démarrer : statut actuel ${sess.status}.` });
+      return res.status(400).json({ error: `Impossible d’activer : statut actuel ${sess.status}.` });
     }
 
-    const { preflightChecked, deviceFingerprint } = req.body || {};
-    if (!preflightChecked) {
-      return res.status(400).json({ error: 'Veuillez valider la check-list Pre-Flight (pilotes USB & câble) avant de démarrer le chrono.' });
+    const { preflightChecked = true, deviceFingerprint } = req.body || {};
+    if (preflightChecked === false) {
+      return res.status(400).json({ error: 'Veuillez confirmer la préparation avant d’activer vos accès.' });
     }
+
+    // Check live tool occupancy right now
+    const occ = computeSoftwareSlotOccupancy({
+      softwareId: sess.softwareId,
+      accessMode: sess.accessMode,
+      slots: rentalMasterSlots,
+      sessions: rentalSessions,
+    });
+
+    if (occ.occupied || !occ.freeSlot) {
+      if (reconciled) await persistRentalsStateToSupabase();
+      return res.status(409).json({
+        busy: true,
+        remainingSeconds: occ.remainingSeconds,
+        nextAvailableAt: occ.nextAvailableAt,
+        error: occ.waitMessage || 'Un autre utilisateur est actuellement connecté sur cet outil. Veuillez patienter quelques instants.',
+      });
+    }
+
+    const freeSlot = occ.freeSlot;
+    const offer = rentalOffers.find((o) => o.id === sess.softwareId);
+    const creds = freeSlot.encryptedSecretPayload ? decryptVaultCredential(freeSlot.encryptedSecretPayload) : null;
 
     const fpSource = typeof deviceFingerprint === 'string' && deviceFingerprint.trim().length >= 6
       ? deviceFingerprint.trim()
@@ -8120,24 +8146,49 @@ Date Audit      : ${dateStr}`;
     const fpHash = crypto.createHash('sha256').update(fpSource).digest('hex').slice(0, 24);
 
     const nowMs = Date.now();
+    const startedIso = new Date(nowMs).toISOString();
+    const endsIso = new Date(nowMs + sess.durationMinutes * 60000).toISOString();
+
+    sess.slotId = freeSlot.id;
+    sess.slotLabel = freeSlot.accountLabel;
+    sess.ephemeralToken = signEphemeralSessionToken(sess.id, user.id, freeSlot.id);
+    sess.accessMode =
+      freeSlot.supportsUsbBridge && sess.accessMode === 'CLOUD_USB_BRIDGE'
+        ? 'CLOUD_USB_BRIDGE'
+        : sess.accessMode;
+    sess.directLoginUsername = creds?.username || freeSlot.accountLabel || 'compte_officiel_gsm';
+    sess.directLoginPassword = creds?.secret || 'AccessPass#' + sess.id.slice(-4);
+    sess.bridgeHostLabel = freeSlot.bridgeHostLabel || 'Relay-BJ-Node01';
+    sess.powershellScript =
+      sess.accessMode === 'CLOUD_USB_BRIDGE'
+        ? `# NextGenUnlockGSM · Relais USB Cloud Session ${sess.id}\n$Token = "${sess.ephemeralToken}"\n$NodeHost = "${sess.bridgeHostLabel}"\nWrite-Host "[NextGen USB Bridge] Tunnel chiffre ouvert vers $NodeHost pour ${sess.softwareName}..." -ForegroundColor Cyan\nWrite-Host "Jeton actif jusqu'a : ${endsIso}" -ForegroundColor Green\n# Connectez votre telephone en mode EDL / BROM / MTP sur le port USB local.`
+        : `# NextGenUnlockGSM · Session Pool Direct ${sess.id}\n$Token = "${sess.ephemeralToken}"\n$AccountId = "${creds?.username || freeSlot.maskedLoginHint || 'pool-account'}"\nWrite-Host "[NextGen Launcher] Verification OK. Demarrage ${offer?.brand || sess.softwareName}..." -ForegroundColor Cyan\nWrite-Host "Identifiant assigne : $AccountId | Jeton : $Token" -ForegroundColor Yellow`;
     sess.preflightChecked = true;
     sess.deviceFingerprintHash = fpHash;
-    sess.startedAt = new Date(nowMs).toISOString();
-    sess.endsAt = new Date(nowMs + sess.durationMinutes * 60000).toISOString();
-    sess.lastHeartbeatAt = sess.startedAt;
+    sess.startedAt = startedIso;
+    sess.endsAt = endsIso;
+    sess.lastHeartbeatAt = startedIso;
     sess.status = 'ACTIVE';
+    delete sess.serverOccupancy;
+
+    // Atomically lock freeSlot now
+    freeSlot.activeSessionIds = Array.from(new Set([...(freeSlot.activeSessionIds || []), sess.id]));
+    if (freeSlot.activeSessionIds.length >= freeSlot.maxConcurrentSessions) {
+      freeSlot.status = 'RENTED';
+    }
+    freeSlot.totalRentalsCount = (freeSlot.totalRentalsCount || 0) + 1;
 
     rentalAuditLogs.unshift({
       id: `rlog_st_${Date.now()}`,
-      timestamp: sess.startedAt,
+      timestamp: startedIso,
       severity: 'INFO',
       eventType: 'SESSION_STARTED',
       sessionId: sess.id,
-      slotId: sess.slotId,
+      slotId: freeSlot.id,
       userId: user.id,
       userName: user.name,
       softwareName: sess.softwareName,
-      message: `Chrono démarré au 1er clic (${sess.durationLabel}). Empreinte poste verrouillée (${fpHash.slice(0, 8)}…).`,
+      message: `Accès activés et outil occupé (${sess.durationLabel}). Empreinte appareil verrouillée (${fpHash.slice(0, 8)}…).`,
       ipAddress: req.ip,
     });
 
@@ -8146,7 +8197,7 @@ Date Audit      : ${dateStr}`;
     res.json({
       success: true,
       session: sess,
-      message: `Chronomètre démarré ! Votre session ${sess.softwareName} est active jusqu'à ${new Date(sess.endsAt).toLocaleTimeString('fr-FR')}.`,
+      message: `Accès activés ! Votre chronomètre pour ${sess.softwareName} est en cours jusqu'à ${new Date(endsIso).toLocaleTimeString('fr-FR')}.`,
     });
   });
 
@@ -8189,8 +8240,14 @@ Date Audit      : ${dateStr}`;
         const slot = rentalMasterSlots.find((sl) => sl.id === sess.slotId);
         if (slot) {
           slot.activeSessionIds = (slot.activeSessionIds || []).filter((id) => id !== sess.id);
-          slot.status = slot.pcCooldownMinutes > 0 ? 'COOLDOWN' : 'AVAILABLE';
-          slot.cooldownEndsAt = slot.pcCooldownMinutes > 0 ? new Date(Date.now() + slot.pcCooldownMinutes * 60000).toISOString() : null;
+          if (isSlotLicenseExpired(slot)) {
+            slot.status = 'MAINTENANCE';
+            slot.cooldownEndsAt = null;
+            slot.lastIncidentNote = 'Licence maître expirée à échéance — renouvellement requis';
+          } else {
+            slot.status = slot.pcCooldownMinutes > 0 ? 'COOLDOWN' : 'AVAILABLE';
+            slot.cooldownEndsAt = slot.pcCooldownMinutes > 0 ? new Date(Date.now() + slot.pcCooldownMinutes * 60000).toISOString() : null;
+          }
         }
 
         rentalAuditLogs.unshift({
@@ -8405,8 +8462,13 @@ Date Audit      : ${dateStr}`;
     if (sess.userId !== user.id && user.role !== 'admin') {
       return res.status(403).json({ error: 'Accès interdit.' });
     }
-    if (sess.status !== 'ACTIVE' && sess.status !== 'READY_TO_START') {
-      return res.status(400).json({ error: 'Cette session est déjà terminée.' });
+    if (sess.status !== 'ACTIVE') {
+      return res.status(400).json({
+        error:
+          sess.status === 'READY_TO_START'
+            ? 'Aucune annulation ou remboursement possible après paiement. Activez votre accès pour utiliser votre temps.'
+            : 'Cette session est déjà terminée.',
+      });
     }
 
     const nowIso = new Date().toISOString();
@@ -8468,7 +8530,11 @@ Date Audit      : ${dateStr}`;
     if (slot) {
       slot.activeSessionIds = (slot.activeSessionIds || []).filter((id) => id !== sess.id);
       if (slot.activeSessionIds.length === 0) {
-        if (sess.accessMode === 'POOL_DIRECT_LOGIN' && slot.pcCooldownMinutes > 0) {
+        if (isSlotLicenseExpired(slot)) {
+          slot.status = 'MAINTENANCE';
+          slot.cooldownEndsAt = null;
+          slot.lastIncidentNote = 'Licence maître expirée à échéance — renouvellement requis';
+        } else if (sess.accessMode === 'POOL_DIRECT_LOGIN' && slot.pcCooldownMinutes > 0) {
           slot.status = 'COOLDOWN';
           slot.cooldownEndsAt = new Date(Date.now() + slot.pcCooldownMinutes * 60000).toISOString();
         } else {
@@ -8520,7 +8586,7 @@ Date Audit      : ${dateStr}`;
     const sanitizedSlots: MasterLicenseSlot[] = rentalMasterSlots.map(({ encryptedSecretPayload, ...pub }) => pub);
     const totalRevenueXof = rentalMasterSlots.reduce((sum, sl) => sum + (sl.totalRevenueXof || 0), 0);
     const totalAnnualCostXof = rentalMasterSlots.reduce((sum, sl) => sum + (sl.annualCostXof || 0), 0);
-    const activeSessionsCount = rentalSessions.filter((s) => s.status === 'ACTIVE' || s.status === 'READY_TO_START').length;
+    const activeSessionsCount = rentalSessions.filter((s) => s.status === 'ACTIVE').length;
     const abuseCount = rentalAuditLogs.filter((l) => l.eventType === 'ABUSE_DETECTED_REVOKED').length;
 
     res.json({
@@ -8643,11 +8709,19 @@ Date Audit      : ${dateStr}`;
       supportsUsbBridge = false,
       bridgeHostLabel = '',
       annualCostXof = 35000,
-      expiresAt = '2027-12-31T23:59:59Z',
+      expiresAt = new Date(Date.now() + 365 * 86400000).toISOString().slice(0, 10),
     } = req.body || {};
 
     if (!softwareId || !accountLabel || !loginUsername || !loginSecret) {
       return res.status(400).json({ error: 'Logiciel, libellé, identifiant et mot de passe maître requis.' });
+    }
+
+    const normalizedExpiresAt = normalizeSlotExpiresAt(String(expiresAt));
+    if (!normalizedExpiresAt) {
+      return res.status(400).json({ error: 'Date d’expiration de la licence maître invalide.' });
+    }
+    if (new Date(normalizedExpiresAt).getTime() <= Date.now()) {
+      return res.status(400).json({ error: 'La date d’expiration de votre licence maître doit être postérieure à aujourd’hui.' });
     }
 
     const encrypted = encryptVaultCredential(String(loginUsername).trim(), String(loginSecret).trim());
@@ -8657,12 +8731,12 @@ Date Audit      : ${dateStr}`;
       accountLabel: String(accountLabel).trim(),
       maskedLoginHint: maskLoginHint(String(loginUsername).trim()),
       encryptedSecretPayload: encrypted,
-      maxConcurrentSessions: Math.max(1, Number(maxConcurrentSessions) || 1),
+      maxConcurrentSessions: Math.max(1, Math.min(10, Number(maxConcurrentSessions) || 1)),
       pcCooldownMinutes: supportsUsbBridge ? 0 : Math.max(0, Number(pcCooldownMinutes) || 0),
       supportsUsbBridge: Boolean(supportsUsbBridge),
       bridgeHostLabel: supportsUsbBridge ? String(bridgeHostLabel || 'Relay-BJ-NodeX').trim() : undefined,
       annualCostXof: Math.max(0, Number(annualCostXof) || 0),
-      expiresAt,
+      expiresAt: normalizedExpiresAt,
       status: 'AVAILABLE',
       activeSessionIds: [],
       cooldownEndsAt: null,
@@ -8685,7 +8759,42 @@ Date Audit      : ${dateStr}`;
     const slot = rentalMasterSlots.find((s) => s.id === req.params.id);
     if (!slot) return res.status(404).json({ error: 'Poste maître introuvable.' });
 
-    const { status, resetCooldown, loginUsername, loginSecret, supportsUsbBridge, pcCooldownMinutes } = req.body || {};
+    const {
+      status,
+      resetCooldown,
+      loginUsername,
+      loginSecret,
+      supportsUsbBridge,
+      pcCooldownMinutes,
+      maxConcurrentSessions,
+      accountLabel,
+      annualCostXof,
+      bridgeHostLabel,
+      expiresAt,
+    } = req.body || {};
+
+    let nextExpiresAt = slot.expiresAt;
+    if (typeof expiresAt === 'string' && expiresAt.trim()) {
+      const normalized = normalizeSlotExpiresAt(expiresAt);
+      if (!normalized) {
+        return res.status(400).json({ error: 'Format de date d’expiration invalide.' });
+      }
+      nextExpiresAt = normalized;
+    }
+
+    const willBeExpired = isSlotLicenseExpired({ expiresAt: nextExpiresAt });
+
+    if ((status === 'AVAILABLE' || resetCooldown) && willBeExpired) {
+      return res.status(400).json({
+        error: 'Impossible de réactiver : la date d’expiration de cette licence maître est dépassée. Renouvelez d’abord sa date d’expiration.',
+      });
+    }
+
+    slot.expiresAt = nextExpiresAt;
+    if (!willBeExpired && slot.lastIncidentNote?.includes('expirée')) {
+      slot.lastIncidentNote = undefined;
+    }
+
     if (resetCooldown) {
       slot.status = 'AVAILABLE';
       slot.cooldownEndsAt = null;
@@ -8702,9 +8811,29 @@ Date Audit      : ${dateStr}`;
     }
     if (status && ['AVAILABLE', 'MAINTENANCE', 'COOLDOWN', 'LOCKED_ABUSE'].includes(status)) {
       slot.status = status;
+    } else if (willBeExpired && (slot.activeSessionIds?.length || 0) === 0 && slot.status !== 'LOCKED_ABUSE') {
+      slot.status = 'MAINTENANCE';
+      slot.cooldownEndsAt = null;
+      slot.lastIncidentNote = 'Licence maître expirée à échéance — renouvellement requis';
+    } else if (!willBeExpired && typeof expiresAt === 'string' && slot.status === 'MAINTENANCE' && !status) {
+      slot.status = 'AVAILABLE';
     }
-    if (typeof supportsUsbBridge === 'boolean') slot.supportsUsbBridge = supportsUsbBridge;
-    if (typeof pcCooldownMinutes === 'number') slot.pcCooldownMinutes = Math.max(0, pcCooldownMinutes);
+
+    if (typeof accountLabel === 'string' && accountLabel.trim()) slot.accountLabel = accountLabel.trim();
+    if (typeof maxConcurrentSessions === 'number') {
+      slot.maxConcurrentSessions = Math.max(1, Math.min(10, Math.round(maxConcurrentSessions)));
+    }
+    if (typeof annualCostXof === 'number') slot.annualCostXof = Math.max(0, annualCostXof);
+    if (typeof supportsUsbBridge === 'boolean') {
+      slot.supportsUsbBridge = supportsUsbBridge;
+      if (supportsUsbBridge) slot.pcCooldownMinutes = 0;
+    }
+    if (typeof bridgeHostLabel === 'string') {
+      slot.bridgeHostLabel = bridgeHostLabel.trim() || undefined;
+    }
+    if (typeof pcCooldownMinutes === 'number') {
+      slot.pcCooldownMinutes = slot.supportsUsbBridge ? 0 : Math.max(0, pcCooldownMinutes);
+    }
     if (staff.role === 'admin' && loginUsername && loginSecret) {
       slot.maskedLoginHint = maskLoginHint(String(loginUsername).trim());
       slot.encryptedSecretPayload = encryptVaultCredential(String(loginUsername).trim(), String(loginSecret).trim());
@@ -8755,6 +8884,7 @@ Date Audit      : ${dateStr}`;
           };
           transactions.unshift(refundTxn);
           await persistTransactionToSupabase(refundTxn);
+          await persistProfileToSupabase(usr);
           await persistUserRewardsSnapshotToSupabase(usr);
         }
       }
@@ -8763,7 +8893,7 @@ Date Audit      : ${dateStr}`;
     const slot = rentalMasterSlots.find((sl) => sl.id === sess.slotId);
     if (slot) {
       slot.activeSessionIds = (slot.activeSessionIds || []).filter((id) => id !== sess.id);
-      if (slot.activeSessionIds.length === 0) {
+      if (slot.activeSessionIds.length < slot.maxConcurrentSessions && slot.status === 'RENTED') {
         slot.status = 'AVAILABLE';
         slot.cooldownEndsAt = null;
       }

@@ -921,6 +921,12 @@ export interface RentalSession {
   usbBridgeEndpoint?: string | null;
   revocationReason?: string | null;
   abuseReason?: string | null;
+  serverOccupancy?: {
+    occupied: boolean;
+    remainingSeconds: number;
+    nextAvailableAt?: string | null;
+    waitMessage?: string;
+  };
 }
 
 export interface RentalSecurityAuditLog {
@@ -938,6 +944,7 @@ export interface RentalSecurityAuditLog {
     | 'ABUSE_DETECTED_REVOKED'
     | 'COOLDOWN_STARTED'
     | 'COOLDOWN_CLEARED'
+    | 'SLOT_EXPIRED_LOCKED'
     | 'ESCROW_RELEASED'
     | 'ESCROW_FORFEITED'
     | 'ADMIN_OVERRIDE'

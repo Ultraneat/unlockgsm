@@ -16,6 +16,7 @@ import {
   ChevronDown,
   Repeat,
   ArrowLeft,
+  Globe,
 } from 'lucide-react';
 import { UserProfile } from '../types';
 import { LanguageSelector } from './LanguageSelector';
@@ -106,7 +107,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenSupabaseModal,
   showDesktopSidebar = true,
 }) => {
-  const { t } = useTranslation();
+  const { t, language, setLanguage, languages } = useTranslation();
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -167,10 +168,10 @@ export const Header: React.FC<HeaderProps> = ({
   const pageTitle = TAB_TITLES[activeTab] || 'Espace de Travail';
 
   return (
-    <header className="sticky top-0 z-40 bg-[#090A0D]/90 backdrop-blur-xl border-b border-white/[0.08] px-4 sm:px-6 lg:px-10 h-16 flex items-center select-none">
-      <div className="flex items-center justify-between gap-4 max-w-[1320px] mx-auto w-full">
+    <header className="sticky top-0 z-40 bg-[#090A0D]/90 backdrop-blur-xl border-b border-white/[0.08] px-3 sm:px-6 lg:px-10 h-16 flex items-center select-none">
+      <div className="flex items-center justify-between gap-2 sm:gap-4 max-w-[1320px] mx-auto w-full min-w-0">
         {/* LEFT ZONE */}
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 lg:flex-initial">
           {onToggleMobileSidebar && (
             <button
               onClick={onToggleMobileSidebar}
@@ -187,16 +188,17 @@ export const Header: React.FC<HeaderProps> = ({
             title="NextGenUnlockGSM — Accueil"
             className={`${
               isPublicLanding ? 'flex' : 'flex lg:hidden'
-            } items-center gap-2.5 text-left cursor-pointer group shrink-0 whitespace-nowrap`}
+            } items-center gap-2 sm:gap-2.5 text-left cursor-pointer group min-w-0 overflow-hidden`}
           >
             <img
               src="/logo.png"
               alt="NextGenUnlockGSM"
               referrerPolicy="no-referrer"
-              className="w-8 h-8 rounded-lg object-cover border border-white/[0.12] shrink-0"
+              className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg object-cover border border-white/[0.12] shrink-0"
             />
-            <span className="font-display text-base font-bold tracking-tight text-[#F4F5F7] whitespace-nowrap">
-              NextGenUnlock<span className="text-emerald-400">GSM</span>
+            <span className="font-display text-sm sm:text-base font-bold tracking-tight text-[#F4F5F7] truncate">
+              NextGen<span className="hidden min-[430px]:inline">Unlock</span>
+              <span className="text-emerald-400">GSM</span>
             </span>
           </button>
 
@@ -246,7 +248,7 @@ export const Header: React.FC<HeaderProps> = ({
         )}
 
         {/* RIGHT ZONE: Controls, Wallet, Account */}
-        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
           {user?.role === 'admin' && onOpenSupabaseModal && (
             <button
               onClick={onOpenSupabaseModal}
@@ -258,7 +260,10 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
           )}
 
-          <LanguageSelector compact={true} />
+          <LanguageSelector
+            compact={true}
+            className={user ? 'hidden sm:inline-block' : 'inline-block'}
+          />
 
           <button
             onClick={onToggleCurrency}
@@ -388,6 +393,29 @@ export const Header: React.FC<HeaderProps> = ({
                           {displayBalance}
                         </span>
                       </button>
+
+                      <div className="sm:hidden px-3 py-2 flex items-center justify-between gap-2 rounded-lg text-xs text-[#D1D5DB]">
+                        <div className="flex items-center gap-2 shrink-0">
+                          <Globe className="w-3.5 h-3.5 text-emerald-400" />
+                          <span>Langue</span>
+                        </div>
+                        <div className="flex items-center gap-1 flex-wrap justify-end">
+                          {languages.map((lang) => (
+                            <button
+                              key={lang.code}
+                              type="button"
+                              onClick={() => setLanguage(lang.code)}
+                              className={`px-1.5 py-0.5 rounded font-mono-tabular font-semibold text-[11px] uppercase border transition-colors ${
+                                language === lang.code
+                                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                                  : 'bg-[#171A21] text-[#9CA3AF] border-white/[0.08] hover:text-[#F4F5F7]'
+                              }`}
+                            >
+                              {lang.code}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
 
                       <div className="sm:hidden px-3 py-2 flex items-center justify-between rounded-lg text-xs text-[#D1D5DB]">
                         <div className="flex items-center gap-2">

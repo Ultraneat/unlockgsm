@@ -5,9 +5,10 @@ import { LanguageCode } from '../i18n/types';
 
 interface LanguageSelectorProps {
   compact?: boolean;
+  className?: string;
 }
 
-export const LanguageSelector: React.FC<LanguageSelectorProps> = ({ compact = false }) => {
+export const LanguageSelector: React.FC<LanguageSelectorProps> = ({ compact = false, className = '' }) => {
   const { language, setLanguage, languages, currentLanguageInfo } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -28,12 +29,12 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({ compact = fa
   };
 
   return (
-    <div className="relative inline-block text-left" ref={containerRef}>
+    <div className={`relative text-left ${className || 'inline-block'}`} ref={containerRef}>
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
         title="Changer de langue / Change Language"
-        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 hover:border-slate-700 transition-all shadow-sm active:scale-95"
+        className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 hover:border-slate-700 transition-all shadow-sm active:scale-95"
         aria-expanded={isOpen}
         aria-haspopup="true"
       >

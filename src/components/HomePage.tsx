@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Search,
   Zap,
   ArrowRight,
+  ChevronLeft,
   ChevronRight,
   Tag,
   Copy,
@@ -43,6 +44,9 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [flashCountdownEnabled, setFlashCountdownEnabled] = useState<boolean>(true);
   const [heroImgError, setHeroImgError] = useState<boolean>(false);
+  const popularScrollRef = useRef<HTMLDivElement>(null);
+  const isAutoPausedRef = useRef<boolean>(false);
+  const resumeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [liveStats, setLiveStats] = useState<{
     completedOrders: number;
     activeServices: number;
@@ -118,6 +122,88 @@ export const HomePage: React.FC<HomePageProps> = ({
   };
 
   const topServices = services.slice(0, 6);
+
+  const pausePopularAutoScroll = () => {
+    isAutoPausedRef.current = true;
+    if (resumeTimerRef.current) {
+      clearTimeout(resumeTimerRef.current);
+      resumeTimerRef.current = null;
+    }
+  };
+
+  const schedulePopularAutoResume = (delayMs = 2500) => {
+    if (resumeTimerRef.current) {
+      clearTimeout(resumeTimerRef.current);
+    }
+    resumeTimerRef.current = setTimeout(() => {
+      isAutoPausedRef.current = false;
+    }, delayMs);
+  };
+
+  const scrollPopularManual = (direction: 'left' | 'right') => {
+    const el = popularScrollRef.current;
+    if (!el) return;
+    pausePopularAutoScroll();
+    const step = Math.max(240, Math.round(el.clientWidth * 0.78));
+    el.scrollBy({
+      left: direction === 'left' ? -step : step,
+      behavior: 'smooth',
+    });
+    schedulePopularAutoResume(3200);
+  };
+
+  useEffect(() => {
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReducedMotion || topServices.length <= 1) return;
+
+    let rafId = 0;
+    let lastTime = 0;
+    let pixelAcc = 0;
+    let pauseAtEndUntil = 0;
+    let waitingReset = false;
+
+    const tick = (now: number) => {
+      if (!lastTime) lastTime = now;
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      const el = popularScrollRef.current;
+      if (el && window.innerWidth < 768 && !isAutoPausedRef.current) {
+        const maxScroll = el.scrollWidth - el.clientWidth;
+        if (maxScroll > 8) {
+          if (waitingReset) {
+            if (now >= pauseAtEndUntil) {
+              el.scrollLeft = 0;
+              waitingReset = false;
+              pixelAcc = 0;
+            }
+          } else if (el.scrollLeft >= maxScroll - 1) {
+            waitingReset = true;
+            pauseAtEndUntil = now + 1300;
+            pixelAcc = 0;
+          } else {
+            pixelAcc += dt * 36;
+            if (pixelAcc >= 1) {
+              const stepPx = Math.floor(pixelAcc);
+              pixelAcc -= stepPx;
+              el.scrollLeft += stepPx;
+            }
+          }
+        }
+      }
+
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      if (resumeTimerRef.current) clearTimeout(resumeTimerRef.current);
+    };
+  }, [topServices.length]);
 
   const brands = [
     { name: 'Apple iPhone', count: '14 / 15 / 16 Pro Max' },
@@ -202,7 +288,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       {/* 1. ASYMMETRIC FLAGSHIP HERO */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
         {/* Left Column: Editorial Copy & IMEI Action */}
-        <div className="lg:col-span-7 flex flex-col justify-center space-y-6">
+        <div className="lg:col-span-7 flex flex-col justify-center space-y-6 min-w-0">
           <div className="space-y-4">
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-emerald-400">
               Serveur GSM &amp; Atelier Logiciel · Afrique &amp; International
@@ -258,30 +344,30 @@ export const HomePage: React.FC<HomePageProps> = ({
             </p>
           </div>
 
-          {/* Quiet Editorial Links (No Pill Spam) */}
-          <div className="pt-2 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-white/[0.07]">
+          {/* Quiet Editorial Links (Horizontal Scrollable Row on Mobile) */}
+          <div className="pt-2.5 pb-2.5 flex flex-nowrap items-center gap-x-5 sm:gap-x-6 overflow-x-auto tab-scrollbar touch-scroll border-t border-white/[0.07] min-w-0 w-full">
             <button
               onClick={() => onNavigateTab('client_services')}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#F4F5F7] hover:text-emerald-400 transition-colors py-1 cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#F4F5F7] hover:text-emerald-400 transition-colors py-1 cursor-pointer whitespace-nowrap shrink-0"
             >
               <span>{t('nav.catalog')}</span>
-              <ChevronRight className="w-3.5 h-3.5 text-emerald-400" />
+              <ChevronRight className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
             </button>
 
             <button
               onClick={() => onNavigateTab('rentals')}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#F4F5F7] hover:text-emerald-400 transition-colors py-1 cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#F4F5F7] hover:text-emerald-400 transition-colors py-1 cursor-pointer whitespace-nowrap shrink-0"
             >
               <span>Louer un outil dès 10 min</span>
-              <ChevronRight className="w-3.5 h-3.5 text-emerald-400" />
+              <ChevronRight className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
             </button>
 
             <button
               onClick={() => onNavigateTab('client_support')}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#9CA3AF] hover:text-[#F4F5F7] transition-colors py-1 cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#9CA3AF] hover:text-[#F4F5F7] transition-colors py-1 cursor-pointer whitespace-nowrap shrink-0"
             >
               <span>{t('nav.support')}</span>
-              <ChevronRight className="w-3.5 h-3.5" />
+              <ChevronRight className="w-3.5 h-3.5 shrink-0" />
             </button>
           </div>
         </div>
@@ -459,8 +545,8 @@ export const HomePage: React.FC<HomePageProps> = ({
         </div>
       </section>
 
-      {/* 4. POPULAR SERVICES GRID */}
-      <section className="space-y-6">
+      {/* 4. POPULAR SERVICES GRID (Desktop Grid + Mobile Horizontal Auto & Manual Scroll) */}
+      <section className="space-y-5 sm:space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
           <div className="space-y-1">
             <h2 className="font-display text-xl sm:text-2xl font-bold text-[#F4F5F7] tracking-tight">
@@ -471,16 +557,51 @@ export const HomePage: React.FC<HomePageProps> = ({
             </p>
           </div>
 
-          <button
-            onClick={() => onNavigateTab('client_services')}
-            className="text-xs font-semibold text-emerald-400 hover:text-emerald-300 inline-flex items-center gap-1.5 self-start sm:self-auto cursor-pointer"
-          >
-            <span>Voir tout le catalogue ({services.length})</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
+          <div className="flex items-center justify-between sm:justify-end gap-3 w-full sm:w-auto">
+            <button
+              onClick={() => onNavigateTab('client_services')}
+              className="text-xs font-semibold text-emerald-400 hover:text-emerald-300 inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <span>Voir tout le catalogue ({services.length})</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+
+            <div className="flex md:hidden items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => scrollPopularManual('left')}
+                aria-label="Défiler les services vers la gauche"
+                className="w-9 h-9 rounded-lg bg-[#111318] hover:bg-[#171A21] border border-white/[0.1] text-[#D1D5DB] flex items-center justify-center active:scale-95 transition-colors cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => scrollPopularManual('right')}
+                aria-label="Défiler les services vers la droite"
+                className="w-9 h-9 rounded-lg bg-[#111318] hover:bg-[#171A21] border border-white/[0.1] text-[#D1D5DB] flex items-center justify-center active:scale-95 transition-colors cursor-pointer"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div
+          ref={popularScrollRef}
+          onTouchStart={pausePopularAutoScroll}
+          onTouchEnd={() => schedulePopularAutoResume(2500)}
+          onTouchCancel={() => schedulePopularAutoResume(2500)}
+          onPointerDown={pausePopularAutoScroll}
+          onPointerUp={() => schedulePopularAutoResume(2500)}
+          onMouseEnter={pausePopularAutoScroll}
+          onMouseLeave={() => schedulePopularAutoResume(1800)}
+          onWheel={() => {
+            pausePopularAutoScroll();
+            schedulePopularAutoResume(2800);
+          }}
+          className="flex flex-nowrap md:grid md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-5 overflow-x-auto md:overflow-visible popular-services-scrollbar pb-3.5 md:pb-0 min-w-0 w-full"
+        >
           {topServices.map((service) => {
             const priceDisplay =
               currency === 'XOF'
@@ -490,7 +611,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             return (
               <div
                 key={service.id}
-                className="bg-[#111318] border border-white/[0.08] hover:border-white/[0.18] rounded-2xl p-5 flex flex-col justify-between space-y-5 transition-colors group"
+                className="w-[78vw] max-w-[300px] shrink-0 md:w-auto md:max-w-none bg-[#111318] border border-white/[0.08] hover:border-white/[0.18] rounded-2xl p-5 flex flex-col justify-between space-y-5 transition-colors group"
               >
                 <div className="space-y-2.5">
                   <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#9CA3AF]">

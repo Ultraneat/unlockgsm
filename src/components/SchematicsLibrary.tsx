@@ -24,10 +24,16 @@ import {
   Server,
   HardDrive,
   CloudDownload,
-  FileCode
+  FileCode,
+  Plus,
+  UploadCloud,
+  Trash2,
+  X,
+  Image as ImageIcon
 } from 'lucide-react';
 import { GsmSchematic, SchematicCategory, ChipsetType, DownloadMirror, UserProfile, PlatformSettings } from '../types';
 import { api } from '../services/api';
+import { uploadMediaToCloudflareR2, formatMediaBytes, ACCEPTED_MEDIA_EXTENSIONS } from '../services/cloudflareR2';
 import { ScrollableTabsRow } from './ScrollableTabsRow';
 
 interface SchematicsLibraryProps {
@@ -77,14 +83,46 @@ export const SchematicsLibrary: React.FC<SchematicsLibraryProps> = ({
   const [userProfile, setUserProfile] = useState<UserProfile | null>(propUser || null);
   const [settings, setSettings] = useState<PlatformSettings | null>(null);
 
-  useEffect(() => {
-    loadSchematics();
-    loadUserAndSettings();
-  }, [selectedBrand, selectedCategory, selectedChipset]);
+  // Admin Create Schematic Modal + Cloudflare R2 Upload state
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [creatingSchematic, setCreatingSchematic] = useState(false);
+  const [uploadingPreview, setUploadingPreview] = useState(false);
+  const [uploadingDoc, setUploadingDoc] = useState(false);
+  const [previewInfo, setPreviewInfo] = useState<string | null>(null);
+  const [docInfo, setDocInfo] = useState<string | null>(null);
+  const [formBrand, setFormBrand] = useState('Tecno');
+  const [formSeries, setFormSeries] = useState('Camon');
+  const [formModelName, setFormModelName] = useState('');
+  const [formModelCode, setFormModelCode] = useState('');
+  const [formChipset, setFormChipset] = useState('Qualcomm Snapdragon / MediaTek');
+  const [formChipsetType, setFormChipsetType] = useState<ChipsetType>('QUALCOMM');
+  const [formCategory, setFormCategory] = useState<SchematicCategory>('EDL_TESTPOINT');
+  const [formTitle, setFormTitle] = useState('');
+  const [formDescription, setFormDescription] = useState('');
+  const [formEdlInstructions, setFormEdlInstructions] = useState('');
+  const [formPreviewUrl, setFormPreviewUrl] = useState('');
+  const [formDocUrl, setFormDocUrl] = useState('');
+  const [formFileSize, setFormFileSize] = useState('');
+
+  const canManageSchematics = isAdmin || userProfile?.role === 'admin' || userProfile?.role === 'manager';
 
   useEffect(() => {
     if (propUser) setUserProfile(propUser);
   }, [propUser]);
+
+  useEffect(() => {
+    loadUserAndSettings();
+  }, []);
+
+  useEffect(() => {
+    const activeUser = propUser || userProfile;
+    if (activeUser && activeUser.role !== 'client') {
+      loadSchematics();
+    } else {
+      setSchematics([]);
+      setLoading(false);
+    }
+  }, [selectedBrand, selectedCategory, selectedChipset, propUser?.id, propUser?.role, userProfile?.id, userProfile?.role]);
 
   const loadUserAndSettings = async () => {
     try {
@@ -92,7 +130,7 @@ export const SchematicsLibrary: React.FC<SchematicsLibraryProps> = ({
         api.getProfile().catch(() => null),
         api.getPlatformSettings().catch(() => null),
       ]);
-      if (u) setUserProfile(u);
+      setUserProfile(u);
       if (s) setSettings(s);
     } catch (e) {
       console.error(e);
@@ -100,6 +138,12 @@ export const SchematicsLibrary: React.FC<SchematicsLibraryProps> = ({
   };
 
   const loadSchematics = async () => {
+    const activeUser = propUser || userProfile;
+    if (!activeUser || activeUser.role === 'client') {
+      setSchematics([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const data = await api.getSchematics({
@@ -171,6 +215,90 @@ export const SchematicsLibrary: React.FC<SchematicsLibraryProps> = ({
     setTimeout(() => setCopiedText(null), 2500);
   };
 
+  const handleUploadSchematicMedia = async (e: React.ChangeEvent<HTMLInputElement>, target: 'preview' | 'doc') => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (target === 'preview') {
+      setUploadingPreview(true);
+      setPreviewInfo(null);
+    } else {
+      setUploadingDoc(true);
+      setDocInfo(null);
+    }
+    try {
+      const uploaded = await uploadMediaToCloudflareR2(file, 'schematics');
+      if (target === 'preview') {
+        setFormPreviewUrl(uploaded.url);
+        setPreviewInfo(`Photo compressée (${formatMediaBytes(uploaded.originalBytes)} → ${formatMediaBytes(uploaded.compressedBytes)}, -${uploaded.savingsPercent}%)`);
+      } else {
+        setFormDocUrl(uploaded.url);
+        setFormFileSize(formatMediaBytes(uploaded.compressedBytes));
+        setDocInfo(`Fichier R2 (${formatMediaBytes(uploaded.originalBytes)} → ${formatMediaBytes(uploaded.compressedBytes)}, -${uploaded.savingsPercent}%)`);
+      }
+    } catch (err: any) {
+      setDownloadNotice({
+        type: 'error',
+        message: err?.message || 'Erreur lors de la compression/envoi vers Cloudflare R2.',
+      });
+    } finally {
+      if (target === 'preview') setUploadingPreview(false);
+      else setUploadingDoc(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleCreateSchematic = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!formModelName.trim() || !formBrand.trim()) return;
+    setCreatingSchematic(true);
+    try {
+      const res = await api.createSchematic({
+        brand: formBrand.trim(),
+        series: formSeries.trim() || 'Général',
+        model_name: formModelName.trim(),
+        model_code: formModelCode.trim(),
+        chipset: formChipset.trim() || 'Multi-Chipset',
+        chipset_type: formChipsetType,
+        category: formCategory,
+        title: formTitle.trim() || `Schéma ${formBrand} ${formModelName}`,
+        description: formDescription.trim(),
+        edl_instructions: formEdlInstructions.trim(),
+        preview_image_url: formPreviewUrl.trim() || undefined,
+        schematic_pdf_url: formDocUrl.trim() || undefined,
+        file_url: formDocUrl.trim() || '#',
+        file_size: formFileSize.trim() || '1.0 MB',
+      });
+      setDownloadNotice({ type: 'success', message: res.message });
+      setShowCreateModal(false);
+      setFormModelName('');
+      setFormModelCode('');
+      setFormTitle('');
+      setFormDescription('');
+      setFormEdlInstructions('');
+      setFormPreviewUrl('');
+      setFormDocUrl('');
+      setFormFileSize('');
+      setPreviewInfo(null);
+      setDocInfo(null);
+      await loadSchematics();
+    } catch (err: any) {
+      setDownloadNotice({ type: 'error', message: err?.message || 'Erreur création schéma' });
+    } finally {
+      setCreatingSchematic(false);
+    }
+  };
+
+  const handleDeleteSchematic = async (item: GsmSchematic) => {
+    if (!confirm(`Supprimer le schéma "${item.title}" ?`)) return;
+    try {
+      const res = await api.deleteSchematic(item.id);
+      setDownloadNotice({ type: 'success', message: res.message });
+      setSchematics(prev => prev.filter(s => s.id !== item.id));
+    } catch (err: any) {
+      setDownloadNotice({ type: 'error', message: err?.message || 'Erreur suppression schéma' });
+    }
+  };
+
   const handleMirrorClick = async (item: GsmSchematic, mirrorUrl: string) => {
     try {
       const result = await api.downloadSchematic(item.id);
@@ -230,15 +358,21 @@ export const SchematicsLibrary: React.FC<SchematicsLibraryProps> = ({
     }
   };
 
-  if (userProfile?.role === 'client') {
+  const effectiveUser = propUser || userProfile;
+
+  if (!effectiveUser || effectiveUser.role === 'client') {
     return (
       <div className="bg-slate-900 border border-slate-800 rounded-3xl p-8 text-center space-y-4 max-w-2xl mx-auto my-12 shadow-2xl">
         <div className="w-16 h-16 rounded-3xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center mx-auto">
           <Wrench className="w-8 h-8" />
         </div>
-        <h2 className="text-xl font-bold text-slate-100">Ressource Réservée aux Techniciens et Ateliers Agréés</h2>
+        <h2 className="text-xl font-bold text-slate-100">
+          {!effectiveUser
+            ? 'Connexion Technicien PRO Requise'
+            : 'Ressource Réservée aux Techniciens et Ateliers Agréés'}
+        </h2>
         <p className="text-xs text-slate-400 leading-relaxed">
-          Les schémas électroniques PCB, les diagrammes de cartes mères Boardview, les points de test EDL 9008 et les pinouts ISP eMMC/UFS sont réservés exclusivement aux professionnels de la réparation GSM.
+          Les schémas électroniques PCB, les diagrammes de cartes mères Boardview, les points de test EDL 9008 et les pinouts ISP eMMC/UFS sont réservés exclusivement aux professionnels connectés de la réparation GSM.
         </p>
         <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 text-xs text-amber-300 font-medium text-left space-y-2">
           <p className="font-bold flex items-center gap-1.5 text-amber-400">
@@ -252,7 +386,11 @@ export const SchematicsLibrary: React.FC<SchematicsLibraryProps> = ({
           </ul>
         </div>
         <p className="text-xs text-slate-500">
-          Vous êtes réparateur GSM ? Contactez l'administrateur pour passer votre compte au statut <strong>Technicien PRO</strong>.
+          {!effectiveUser ? (
+            <>Connectez-vous avec un compte <strong>Technicien PRO</strong> pour consulter la schémathèque et les TestPoints EDL.</>
+          ) : (
+            <>Vous êtes réparateur GSM ? Contactez l'administrateur pour passer votre compte au statut <strong>Technicien PRO</strong>.</>
+          )}
         </p>
       </div>
     );
@@ -313,8 +451,17 @@ export const SchematicsLibrary: React.FC<SchematicsLibraryProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             <div className="px-3 py-1.5 rounded-xl bg-slate-950/80 border border-slate-800 text-[11px] text-slate-300 flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>Serveurs Miroirs : Abidjan / Dakar / Lomé (12ms)</span>
+              <span>Serveurs Miroirs & Stockage Cloudflare R2</span>
             </div>
+            {canManageSchematics && (
+              <button
+                onClick={() => setShowCreateModal(true)}
+                className="px-3.5 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs rounded-xl transition-all flex items-center gap-1.5 shadow-lg shadow-emerald-500/20"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Ajouter Schéma (R2)</span>
+              </button>
+            )}
             <button
               onClick={() => loadSchematics()}
               className="p-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl transition-all"
@@ -494,13 +641,24 @@ export const SchematicsLibrary: React.FC<SchematicsLibraryProps> = ({
 
                 {/* Card Actions */}
                 <div className="mt-4 pt-3 border-t border-slate-800/80 flex items-center justify-between gap-2">
-                  <button
-                    onClick={() => setActiveModalItem(item)}
-                    className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-750 text-slate-200 text-xs font-semibold flex items-center gap-1.5 transition-all"
-                  >
-                    <Eye className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Inspecter</span>
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() => setActiveModalItem(item)}
+                      className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-750 text-slate-200 text-xs font-semibold flex items-center gap-1.5 transition-all"
+                    >
+                      <Eye className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>Inspecter</span>
+                    </button>
+                    {canManageSchematics && (
+                      <button
+                        onClick={() => handleDeleteSchematic(item)}
+                        className="p-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/20 transition-all"
+                        title="Supprimer ce schéma"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
 
                   <button
                     onClick={() => handleDownload(item)}
@@ -748,6 +906,193 @@ export const SchematicsLibrary: React.FC<SchematicsLibraryProps> = ({
                 </div>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+      {/* ========================================================================= */}
+      {/* ADMIN MODAL: AJOUTER UN SCHÉMA AVEC COMPRESSION CLOUDFLARE R2            */}
+      {/* ========================================================================= */}
+      {showCreateModal && canManageSchematics && (
+        <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl space-y-5 relative">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
+                  <UploadCloud className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-white">Nouveau Schéma / TestPoint (Cloudflare R2)</h3>
+                  <p className="text-[11px] text-slate-400">Compression automatique qualité HD sur Cloudflare R2 — zéro egress Supabase</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowCreateModal(false)}
+                className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateSchematic} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-300 mb-1">Marque *</label>
+                  <input
+                    type="text"
+                    required
+                    value={formBrand}
+                    onChange={(e) => setFormBrand(e.target.value)}
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
+                    placeholder="Ex: Tecno, Samsung, Apple..."
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-300 mb-1">Modèle *</label>
+                  <input
+                    type="text"
+                    required
+                    value={formModelName}
+                    onChange={(e) => setFormModelName(e.target.value)}
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
+                    placeholder="Ex: Camon 30 Pro 5G"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-300 mb-1">Code Modèle</label>
+                  <input
+                    type="text"
+                    value={formModelCode}
+                    onChange={(e) => setFormModelCode(e.target.value)}
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white font-mono"
+                    placeholder="Ex: CL8 / SM-S928B"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-300 mb-1">Série</label>
+                  <input
+                    type="text"
+                    value={formSeries}
+                    onChange={(e) => setFormSeries(e.target.value)}
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-300 mb-1">Catégorie</label>
+                  <select
+                    value={formCategory}
+                    onChange={(e) => setFormCategory(e.target.value as SchematicCategory)}
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
+                  >
+                    <option value="EDL_TESTPOINT">TestPoint EDL 9008 / BROM</option>
+                    <option value="PCB_SCHEMATIC">Schéma PCB & Boardview</option>
+                    <option value="ISP_PINOUT">Pinout ISP (eMMC / UFS)</option>
+                    <option value="DRIVERS_DA">Pilotes & DA Loaders</option>
+                    <option value="FIREHOSE">Loader Firehose (.ELF)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-300 mb-1">Processeur (SoC)</label>
+                  <select
+                    value={formChipsetType}
+                    onChange={(e) => setFormChipsetType(e.target.value as ChipsetType)}
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
+                  >
+                    <option value="QUALCOMM">Qualcomm Snapdragon</option>
+                    <option value="MEDIATEK">MediaTek Dimensity / Helio</option>
+                    <option value="EXYNOS">Samsung Exynos</option>
+                    <option value="UNISOC">Unisoc / Spreadtrum</option>
+                    <option value="APPLE_SILICON">Apple Silicon</option>
+                    <option value="KIRIN">HiSilicon Kirin</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-300 mb-1">Titre du Schéma</label>
+                <input
+                  type="text"
+                  value={formTitle}
+                  onChange={(e) => setFormTitle(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
+                  placeholder="Laisser vide pour génération automatique"
+                />
+              </div>
+
+              {/* Upload Photo PCB & Fichier Technique vers Cloudflare R2 */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-950/70 border border-slate-800 rounded-2xl p-4">
+                <div className="space-y-2">
+                  <label className="flex items-center gap-1.5 text-xs font-bold text-emerald-300">
+                    <ImageIcon className="w-3.5 h-3.5" />
+                    <span>Photo PCB / TestPoint (R2 WebP)</span>
+                  </label>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    disabled={uploadingPreview}
+                    onChange={(e) => handleUploadSchematicMedia(e, 'preview')}
+                    className="w-full text-[11px] text-slate-300 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-emerald-500/15 file:text-emerald-300 file:font-bold"
+                  />
+                  {uploadingPreview && <p className="text-[11px] text-amber-400">Compression WebP & envoi R2...</p>}
+                  {previewInfo && <p className="text-[11px] text-emerald-400 font-medium">{previewInfo}</p>}
+                </div>
+
+                <div className="space-y-2">
+                  <label className="flex items-center gap-1.5 text-xs font-bold text-cyan-300">
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>Fichier Schéma (PDF/Word/TXT/Média R2)</span>
+                  </label>
+                  <input
+                    type="file"
+                    accept={ACCEPTED_MEDIA_EXTENSIONS}
+                    disabled={uploadingDoc}
+                    onChange={(e) => handleUploadSchematicMedia(e, 'doc')}
+                    className="w-full text-[11px] text-slate-300 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-cyan-500/15 file:text-cyan-300 file:font-bold"
+                  />
+                  {uploadingDoc && <p className="text-[11px] text-amber-400">Compression max & envoi R2...</p>}
+                  {docInfo && <p className="text-[11px] text-cyan-400 font-medium">{docInfo}</p>}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-300 mb-1">Description / Détails</label>
+                <textarea
+                  rows={2}
+                  value={formDescription}
+                  onChange={(e) => setFormDescription(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
+                  placeholder="Points de test EDL 9008, pistes VCCQ / CMD / CLK..."
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-300 mb-1">Procédure de connexion Atelier</label>
+                <textarea
+                  rows={2}
+                  value={formEdlInstructions}
+                  onChange={(e) => setFormEdlInstructions(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white font-mono"
+                  placeholder="Débrancher batterie, court-circuiter TP1 à GND..."
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCreateModal(false)}
+                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={creatingSchematic || uploadingPreview || uploadingDoc}
+                  className="px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 text-xs font-extrabold flex items-center gap-1.5"
+                >
+                  <UploadCloud className="w-4 h-4" />
+                  <span>{creatingSchematic ? 'Publication...' : 'Enregistrer le Schéma'}</span>
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

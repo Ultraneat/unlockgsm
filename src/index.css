@@ -1,8 +1,19 @@
 @import "tailwindcss";
 
 /* ========================================================================= */
-/* NATIVE MOBILE APP EXPERIENCE & INVISIBLE FUNCTIONAL SCROLLBARS            */
+/* OBSIDIAN ATELIER DESIGN SYSTEM & NATIVE APP EXPERIENCE                    */
 /* ========================================================================= */
+
+:root {
+  --bg-canvas: #090A0D;
+  --bg-surface: #111318;
+  --bg-elevated: #171A21;
+  --border-hairline: rgba(255, 255, 255, 0.08);
+  --text-primary: #F4F5F7;
+  --text-secondary: #9CA3AF;
+  --accent-primary: #10B981;
+  --accent-secondary: #E5B869;
+}
 
 /* Hide all scrollbars globally on HTML, BODY and all elements */
 html, body, #root {
@@ -10,8 +21,19 @@ html, body, #root {
   -ms-overflow-style: none !important;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-y: none;
-  background-color: #020617;
-  color: #f8fafc;
+  background-color: #090A0D;
+  color: #F4F5F7;
+  font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+h1, h2, h3, h4, .font-display {
+  font-family: 'Outfit', 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  text-wrap: balance;
+}
+
+.font-mono-tabular {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Universal scrollbar removal for Webkit browsers (Chrome, Safari, iOS, Android, Edge) */
@@ -41,7 +63,7 @@ html, body, #root {
 /* Visible, high-contrast horizontal scrollbar specifically for tab bars (desktop & mobile) */
 .tab-scrollbar {
   scrollbar-width: thin !important;
-  scrollbar-color: rgba(16, 185, 129, 0.55) rgba(15, 23, 42, 0.85) !important;
+  scrollbar-color: rgba(16, 185, 129, 0.5) rgba(17, 19, 24, 0.9) !important;
   -ms-overflow-style: auto !important;
   -webkit-overflow-scrolling: touch;
   scroll-behavior: smooth;
@@ -55,19 +77,19 @@ html, body, #root {
 
 .tab-scrollbar::-webkit-scrollbar-track {
   display: block !important;
-  background: rgba(15, 23, 42, 0.85) !important;
+  background: rgba(17, 19, 24, 0.9) !important;
   border-radius: 9999px !important;
 }
 
 .tab-scrollbar::-webkit-scrollbar-thumb {
   display: block !important;
-  background: rgba(100, 116, 139, 0.75) !important;
+  background: rgba(156, 163, 175, 0.45) !important;
   border-radius: 9999px !important;
-  border: 1px solid rgba(15, 23, 42, 0.6) !important;
+  border: 1px solid rgba(9, 10, 13, 0.6) !important;
 }
 
 .tab-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: rgba(16, 185, 129, 0.85) !important;
+  background: rgba(16, 185, 129, 0.8) !important;
 }
 
 /* No scrollbar utility class */
@@ -95,6 +117,16 @@ html, body, #root {
 
 .pt-safe {
   padding-top: max(0.75rem, env(safe-area-inset-top, 0.75rem));
+}
+
+/* Accessible focus ring for keyboard users */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid rgba(16, 185, 129, 0.7);
+  outline-offset: 2px;
 }
 
 /* License Rental Showcase GPU-Composited Animations */
@@ -138,4 +170,3 @@ html, body, #root {
     animation: none !important;
   }
 }
-

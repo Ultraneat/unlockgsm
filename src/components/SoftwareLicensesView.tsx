@@ -192,6 +192,11 @@ export const SoftwareLicensesView: React.FC<SoftwareLicensesViewProps> = ({
   };
 
   const handleDecodeCid = async () => {
+    if (!currentUser) {
+      setIsCidModalOpen(false);
+      onOpenAuth('login');
+      return;
+    }
     if (!cidInput.trim()) {
       setCidError('Veuillez renseigner votre Installation ID (IID).');
       return;
@@ -234,6 +239,10 @@ export const SoftwareLicensesView: React.FC<SoftwareLicensesViewProps> = ({
           <div className="flex flex-wrap items-center gap-3">
             <button
               onClick={() => {
+                if (!currentUser) {
+                  onOpenAuth('login');
+                  return;
+                }
                 setCidInput('');
                 setCidResult(null);
                 setCidError(null);
@@ -668,7 +677,7 @@ export const SoftwareLicensesView: React.FC<SoftwareLicensesViewProps> = ({
       )}
 
       {/* MODAL: Microsoft Phone Confirmation ID (CID) Decoder Assistant */}
-      {isCidModalOpen && (
+      {isCidModalOpen && currentUser && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-sm">
           <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 max-w-lg w-full space-y-6 shadow-2xl relative">
             <div className="flex items-start justify-between gap-4">

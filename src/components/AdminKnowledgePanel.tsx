@@ -69,7 +69,6 @@ export const AdminKnowledgePanel: React.FC<AdminKnowledgePanelProps> = ({ onArti
 
   // File Upload State
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [fileContent, setFileContent] = useState<string>('');
   const [fileCategory, setFileCategory] = useState('Documentation Atelier & Fichiers');
   const [fileTags, setFileTags] = useState('manuel_technique, gsm_doc');
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -331,32 +330,18 @@ export const AdminKnowledgePanel: React.FC<AdminKnowledgePanelProps> = ({ onArti
     }
   };
 
-  // Handle File Change
+  // Handle File Change (no base64 readAsDataURL — direct multipart upload for Cloudflare R2 compression + text extraction)
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setSelectedFile(file);
     setErrorMsg(null);
-
-    const reader = new FileReader();
-    if (file.type.includes('text') || file.name.endsWith('.txt') || file.name.endsWith('.csv') || file.name.endsWith('.md')) {
-      reader.onload = (event) => {
-        setFileContent(event.target?.result as string || '');
-      };
-      reader.readAsText(file);
-    } else {
-      // For PDF, Word, Excel, read as base64 DataURL
-      reader.onload = (event) => {
-        setFileContent(event.target?.result as string || '');
-      };
-      reader.readAsDataURL(file);
-    }
   };
 
-  // Submit File Ingestion
+  // Submit File Ingestion (compressed on Cloudflare R2 + plain text chunks in Supabase)
   const handleSubmitFile = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedFile || !fileContent) {
+    if (!selectedFile) {
       setErrorMsg('Veuillez sélectionner un fichier valide.');
       return;
     }
@@ -368,16 +353,15 @@ export const AdminKnowledgePanel: React.FC<AdminKnowledgePanelProps> = ({ onArti
     try {
       const tagList = fileTags.split(',').map(t => t.trim()).filter(Boolean);
       const res = await api.ingestFile({
+        file: selectedFile,
         fileName: selectedFile.name,
         fileType: selectedFile.type || 'application/octet-stream',
-        content: fileContent,
         category: fileCategory,
         tags: tagList,
       });
 
       setSuccessMsg(res.message);
       setSelectedFile(null);
-      setFileContent('');
       if (fileInputRef.current) fileInputRef.current.value = '';
       await loadData();
       if (onArticleAdded) onArticleAdded();
@@ -785,13 +769,13 @@ export const AdminKnowledgePanel: React.FC<AdminKnowledgePanelProps> = ({ onArti
                     {selectedFile ? `Fichier sélectionné : ${selectedFile.name}` : 'Cliquez ou glissez-déposez un fichier technique ici'}
                   </p>
                   <p className="text-[11px] text-slate-500 mt-1">
-                    Formats acceptés : PDF, Word (.docx), Excel (.xlsx, .csv), Bloc-notes TXT, Markdown (.md)
+                    Formats acceptés : PDF, Word (.doc, .docx), Excel (.xlsx, .csv), TXT, Markdown (.md) — archivé compressé sur Cloudflare R2
                   </p>
                 </div>
                 {selectedFile && (
                   <div className="flex items-center gap-2 text-xs text-emerald-400 font-mono mt-1 bg-emerald-500/10 px-3 py-1 rounded-lg border border-emerald-500/20">
                     <Check className="w-3.5 h-3.5" />
-                    <span>{(selectedFile.size / 1024).toFixed(1)} Ko prêt pour le découpage automatique</span>
+                    <span>{(selectedFile.size / 1024).toFixed(1)} Ko prêt (compression R2 + extraction texte)</span>
                   </div>
                 )}
                 <input
@@ -837,7 +821,7 @@ export const AdminKnowledgePanel: React.FC<AdminKnowledgePanelProps> = ({ onArti
                 className="w-full bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 transition-all shadow-md shadow-emerald-500/20"
               >
                 <Cpu className="w-4 h-4" />
-                <span>{loading ? 'Découpage et Indexation Supabase en cours...' : 'Ingérer & Synchroniser le Fichier dans Supabase'}</span>
+                <span>{loading ? 'Compression R2 & Extraction Texte en cours...' : 'Compresser vers Cloudflare R2 & Indexer'}</span>
               </button>
             </form>
           )}

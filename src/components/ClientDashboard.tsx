@@ -72,29 +72,38 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const [ordersData, servicesData, txData, promoData, advData] = await Promise.all([
-          api.getOrders(),
+        const [servicesData, advData] = await Promise.all([
           api.getServices(),
-          api.getTransactions(),
-          api.getPromoCodes(),
           api.getAdvantageSettings().catch(() => null),
         ]);
-        setOrders(ordersData);
         setServices(servicesData);
-        setTransactions(txData);
         if (advData?.advantageSettings) {
           setAdvSettings(advData.advantageSettings);
         }
-        const filteredPromos = promoData.filter(
-          p => p.is_active && (p.target_audience === 'ALL' || p.target_audience === 'CLIENT_ONLY' || p.target_audience === 'NEW_USERS_ONLY')
-        );
-        setPromos(filteredPromos);
+
+        if (currentUser) {
+          const [ordersData, txData, promoData] = await Promise.all([
+            api.getOrders(),
+            api.getTransactions(),
+            api.getPromoCodes(),
+          ]);
+          setOrders(ordersData);
+          setTransactions(txData);
+          const filteredPromos = promoData.filter(
+            p => p.is_active && (p.target_audience === 'ALL' || p.target_audience === 'CLIENT_ONLY' || p.target_audience === 'NEW_USERS_ONLY')
+          );
+          setPromos(filteredPromos);
+        } else {
+          setOrders([]);
+          setTransactions([]);
+          setPromos([]);
+        }
       } catch (err) {
         console.error(err);
       }
     };
     fetchData();
-  }, []);
+  }, [currentUser?.id]);
 
   const handleCopy = (code: string) => {
     navigator.clipboard.writeText(code);
@@ -226,9 +235,32 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
       </div>
 
       {/* ========================================================================= */}
+      {/* AUTH GUARD FOR PRIVATE SUBTABS IN CLIENT DASHBOARD                        */}
+      {/* ========================================================================= */}
+      {!currentUser && ['client_home', 'client_imei', 'client_orders', 'client_rewards'].includes(currentSubTab) && (
+        <div className="bg-slate-900/90 border border-slate-800 rounded-3xl p-8 text-center space-y-4 max-w-md mx-auto my-8 shadow-2xl">
+          <div className="w-14 h-14 rounded-2xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center mx-auto border border-emerald-500/20">
+            <ShieldCheck className="w-7 h-7" />
+          </div>
+          <div className="space-y-1">
+            <h3 className="text-base font-bold text-slate-100">Connexion Requise</h3>
+            <p className="text-xs text-slate-400">
+              Veuillez vous connecter pour accéder à Mon Espace, vos commandes, vos codes promo et le diagnostic IMEI.
+            </p>
+          </div>
+          <button
+            onClick={() => (onOpenAuth ? onOpenAuth('login') : onOpenWalletModal())}
+            className="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs shadow-md shadow-emerald-500/20 transition-all"
+          >
+            Se Connecter
+          </button>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
       {/* SUBTAB 1: CLIENT HOME */}
       {/* ========================================================================= */}
-      {currentSubTab === 'client_home' && (
+      {currentUser && currentSubTab === 'client_home' && (
         <div className="space-y-6">
           {/* Welcome Banner */}
           <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-slate-900 to-sky-950/40 border border-sky-500/20 p-6 sm:p-8">
@@ -531,7 +563,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
       {/* ========================================================================= */}
       {/* SUBTAB 2: CLIENT IMEI CHECKER */}
       {/* ========================================================================= */}
-      {currentSubTab === 'client_imei' && (
+      {currentUser && currentSubTab === 'client_imei' && (
         <div className="space-y-4">
           <ImeiChecker
             currency={currency}
@@ -556,7 +588,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
       {/* ========================================================================= */}
       {/* SUBTAB 4: CLIENT ORDERS */}
       {/* ========================================================================= */}
-      {currentSubTab === 'client_orders' && (
+      {currentUser && currentSubTab === 'client_orders' && (
         <div className="space-y-4">
           <OrdersDashboard 
             orders={orders} 
@@ -603,7 +635,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
       )}
 
       {/* SUBTAB: CLIENT REWARDS, REFERRAL & VIP CASHBACK */}
-      {currentSubTab === 'client_rewards' && (
+      {currentUser && currentSubTab === 'client_rewards' && (
         <LoyaltyReferralView
           currentUser={currentUser}
           currency={currency}

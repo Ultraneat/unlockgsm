@@ -163,7 +163,7 @@ export const api = {
   async switchRole(role: UserRole): Promise<UserProfile> {
     const res = await fetch('/api/user/switch-role', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders(),
       body: JSON.stringify({ role }),
     });
     if (!res.ok) throw new Error('Impossible de changer de rôle');
@@ -193,7 +193,7 @@ export const api = {
   async checkImei(imei: string): Promise<ImeiCheckResult> {
     const res = await fetch('/api/imei/check', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders(),
       body: JSON.stringify({ imei }),
     });
     const data = await res.json();
@@ -202,9 +202,13 @@ export const api = {
   },
 
   async getOrders(): Promise<Order[]> {
+    if (!localStorage.getItem('nextgen_user_id') || localStorage.getItem('nextgen_logged_out') === 'true') {
+      return [];
+    }
     const res = await fetch('/api/orders', {
       headers: getAuthHeaders(),
     });
+    if (res.status === 401) return [];
     if (!res.ok) throw new Error('Erreur lors du chargement des commandes');
     return res.json();
   },
@@ -271,9 +275,13 @@ export const api = {
   },
 
   async getTransactions(): Promise<Transaction[]> {
+    if (!localStorage.getItem('nextgen_user_id') || localStorage.getItem('nextgen_logged_out') === 'true') {
+      return [];
+    }
     const res = await fetch('/api/transactions', {
       headers: getAuthHeaders(),
     });
+    if (res.status === 401) return [];
     if (!res.ok) throw new Error('Erreur lors du chargement des transactions');
     return res.json();
   },
@@ -480,12 +488,46 @@ export const api = {
   },
 
   async ingestFile(payload: {
+    file?: File;
     fileName: string;
     fileType: string;
-    content: string;
+    content?: string;
     category?: string;
     tags?: string[];
-  }): Promise<{ success: boolean; message: string; articlesAdded: number; samples: KnowledgeArticle[] }> {
+  }): Promise<{
+    success: boolean;
+    message: string;
+    articlesAdded: number;
+    r2Upload?: {
+      url: string;
+      key: string;
+      originalBytes: number;
+      compressedBytes: number;
+      savingsPercent: number;
+    } | null;
+    samples: KnowledgeArticle[];
+  }> {
+    if (payload.file) {
+      const formData = new FormData();
+      formData.append('file', payload.file);
+      formData.append('fileName', payload.fileName);
+      formData.append('fileType', payload.fileType);
+      if (payload.category) formData.append('category', payload.category);
+      if (payload.tags && payload.tags.length > 0) {
+        formData.append('tags', payload.tags.join(','));
+      }
+      const headers = getAuthHeaders();
+      delete headers['Content-Type'];
+      const res = await fetch('/api/admin/ingest-file', {
+        method: 'POST',
+        headers,
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erreur lors de l\'ingestion du fichier');
+      return data;
+    }
+
     const res = await fetch('/api/admin/ingest-file', {
       method: 'POST',
       headers: getAuthHeaders(),
@@ -780,7 +822,9 @@ export const api = {
   },
 
   async getTechnicianTools(): Promise<TechnicianTool[]> {
-    const res = await fetch('/api/technician/tools');
+    const res = await fetch('/api/technician/tools', {
+      headers: getAuthHeaders(),
+    });
     if (!res.ok) return [];
     return res.json();
   },
@@ -792,13 +836,17 @@ export const api = {
     if (params?.search) searchParams.append('search', params.search);
     if (params?.chipset_type) searchParams.append('chipset_type', params.chipset_type);
 
-    const res = await fetch(`/api/technician/schematics?${searchParams.toString()}`);
+    const res = await fetch(`/api/technician/schematics?${searchParams.toString()}`, {
+      headers: getAuthHeaders(),
+    });
     if (!res.ok) return [];
     return res.json();
   },
 
   async getSchematic(id: string): Promise<GsmSchematic> {
-    const res = await fetch(`/api/technician/schematics/${id}`);
+    const res = await fetch(`/api/technician/schematics/${id}`, {
+      headers: getAuthHeaders(),
+    });
     if (!res.ok) throw new Error('Schéma introuvable');
     return res.json();
   },
@@ -844,7 +892,7 @@ export const api = {
   async createSchematic(payload: Partial<GsmSchematic>): Promise<{ success: boolean; message: string; item: GsmSchematic }> {
     const res = await fetch('/api/admin/schematics', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders(),
       body: JSON.stringify(payload),
     });
     const data = await res.json();
@@ -855,7 +903,7 @@ export const api = {
   async updateSchematic(id: string, payload: Partial<GsmSchematic>): Promise<{ success: boolean; message: string; item: GsmSchematic }> {
     const res = await fetch(`/api/admin/schematics/${id}`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders(),
       body: JSON.stringify(payload),
     });
     const data = await res.json();
@@ -866,6 +914,7 @@ export const api = {
   async deleteSchematic(id: string): Promise<{ success: boolean; message: string }> {
     const res = await fetch(`/api/admin/schematics/${id}`, {
       method: 'DELETE',
+      headers: getAuthHeaders(),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Erreur suppression schéma');
@@ -874,9 +923,13 @@ export const api = {
 
   // Promo Codes & Vouchers System
   async getPromoCodes(all: boolean = false): Promise<PromoCode[]> {
+    if (!localStorage.getItem('nextgen_user_id') || localStorage.getItem('nextgen_logged_out') === 'true') {
+      return [];
+    }
     const res = await fetch(`/api/promo-codes${all ? '?all=true' : ''}`, {
       headers: getAuthHeaders(),
     });
+    if (res.status === 401) return [];
     if (!res.ok) throw new Error('Erreur lors du chargement des codes promo');
     return res.json();
   },
@@ -1008,6 +1061,9 @@ export const api = {
   },
 
   async getUserAcademySubscription(userId?: string): Promise<AcademySubscription | null> {
+    if (!localStorage.getItem('nextgen_user_id') || localStorage.getItem('nextgen_logged_out') === 'true') {
+      return null;
+    }
     const params = new URLSearchParams();
     if (userId) params.append('userId', userId);
     const res = await fetch(`/api/academy/subscription?${params.toString()}`, { headers: getAuthHeaders() });

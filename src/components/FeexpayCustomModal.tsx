@@ -372,9 +372,15 @@ export const FeexpayCustomModal: React.FC<FeexpayCustomModalProps> = ({
 
     setLoading(true);
     try {
+      const isLoggedOut = localStorage.getItem('nextgen_logged_out') === 'true';
+      const storedUserId = localStorage.getItem('nextgen_user_id');
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (storedUserId && !isLoggedOut) {
+        headers['x-user-id'] = storedUserId;
+      }
       const res = await fetch('/api/crypto/create-intent', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           amountXof: finalAmount,
           network: selectedCryptoNetwork,

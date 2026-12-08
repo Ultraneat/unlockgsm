@@ -4,18 +4,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { 
-  DownloadCloud, 
-  X,
-  LogIn,
-  UserPlus,
-  ShieldCheck,
-  Zap,
-  Sparkles,
-  ArrowRight,
-  CheckCircle2,
-  User
-} from 'lucide-react';
+import { DownloadCloud, CheckCircle2, User } from 'lucide-react';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { AdminDashboard } from './components/AdminDashboard';
@@ -58,11 +47,13 @@ export default function App() {
   // Authentication UI State
   const [isAuthOpen, setIsAuthOpen] = useState<boolean>(false);
   const [authInitialMode, setAuthInitialMode] = useState<'login' | 'register' | 'admin'>('login');
-  const [authRoleSelection, setAuthRoleSelection] = useState<'technician' | 'client'>('technician');
   const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] = useState<boolean>(false);
 
-  // Modern Floating Notification Toast
-  const [toastNotification, setToastNotification] = useState<{ message: string; type: 'success' | 'info' } | null>(null);
+  // Floating Notification Toast
+  const [toastNotification, setToastNotification] = useState<{
+    message: string;
+    type: 'success' | 'info';
+  } | null>(null);
 
   // Sidebar state
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(false);
@@ -89,7 +80,7 @@ export default function App() {
     activateGhostTranslation(language);
   }, [activeTab, language]);
 
-  // Real-time behavioral tracking on navigation (collects journeys & anticipates user needs)
+  // Real-time behavioral tracking on navigation
   useEffect(() => {
     if (user?.role === 'admin' || user?.role === 'manager') {
       setProactiveGuidance(null);
@@ -148,16 +139,20 @@ export default function App() {
   const loadAppData = async () => {
     try {
       setLoading(true);
-      const [currentUserData, servicesData, ordersData, transactionsData] = await Promise.all([
+      const [currentUserData, servicesData] = await Promise.all([
         api.getMe().catch(() => null),
         api.getServices().catch(() => []),
-        api.getOrders().catch(() => []),
-        api.getTransactions().catch(() => []),
       ]);
 
       if (currentUserData) {
         setUser(currentUserData);
-        // Default tab based on role
+        const [ordersData, transactionsData] = await Promise.all([
+          api.getOrders().catch(() => []),
+          api.getTransactions().catch(() => []),
+        ]);
+        setOrders(ordersData);
+        setTransactions(transactionsData);
+
         if (currentUserData.role === 'admin') {
           setActiveTab('admin_overview');
         } else if (currentUserData.role === 'manager') {
@@ -169,12 +164,12 @@ export default function App() {
         }
       } else {
         setUser(null);
+        setOrders([]);
+        setTransactions([]);
         setActiveTab('home');
       }
 
       setServices(servicesData);
-      setOrders(ordersData);
-      setTransactions(transactionsData);
     } catch (e) {
       console.error('Erreur chargement données:', e);
     } finally {
@@ -210,10 +205,9 @@ export default function App() {
     setIsAuthOpen(false);
     setToastNotification({
       message: `Connexion réussie ! Bienvenue, ${authenticatedUser.name}.`,
-      type: 'success'
+      type: 'success',
     });
 
-    // Route to appropriate view
     if (authenticatedUser.role === 'admin') {
       setActiveTab('admin_overview');
     } else if (authenticatedUser.role === 'manager') {
@@ -224,7 +218,6 @@ export default function App() {
       setActiveTab('home');
     }
 
-    // Refresh orders and transactions for this user
     api.getOrders().then(setOrders).catch(() => {});
     api.getTransactions().then(setTransactions).catch(() => {});
   };
@@ -242,11 +235,13 @@ export default function App() {
     resetVisitorSessionOnLogout();
     setProactiveGuidance(null);
     setUser(null);
+    setOrders([]);
+    setTransactions([]);
     setActiveTab('home');
     setIsLogoutConfirmOpen(false);
     setToastNotification({
       message: 'Déconnexion effectuée avec succès. À bientôt !',
-      type: 'info'
+      type: 'info',
     });
   };
 
@@ -269,6 +264,16 @@ export default function App() {
     }
   };
 
+  const PUBLIC_GUEST_TABS = new Set([
+    'home',
+    'client_services',
+    'rentals',
+    'software_licenses',
+    'academy',
+    'tutorials',
+    'client_support',
+  ]);
+
   const handleSelectTab = (tab: string) => {
     if (tab === 'supabase_sync') {
       if (user?.role === 'admin') {
@@ -276,8 +281,25 @@ export default function App() {
       }
       return;
     }
+    if (!user && !PUBLIC_GUEST_TABS.has(tab)) {
+      setIsMobileSidebarOpen(false);
+      setToastNotification({
+        message: 'Veuillez vous connecter pour accéder à cet espace.',
+        type: 'info',
+      });
+      handleOpenAuth('login');
+      return;
+    }
+    if (user && user.role === 'client' && tab === 'client_schematics') {
+      setIsMobileSidebarOpen(false);
+      setToastNotification({
+        message: 'La schémathèque & TestPoints EDL est réservée aux comptes Techniciens PRO.',
+        type: 'info',
+      });
+      return;
+    }
     setActiveTab(tab);
-    setIsMobileSidebarOpen(false); // Close mobile drawer when selecting a tab
+    setIsMobileSidebarOpen(false);
   };
 
   const handleOpenOrderModal = (service: ServiceItem, imei: string = '') => {
@@ -293,12 +315,14 @@ export default function App() {
   const handleOrderSuccess = (newOrder: Order, newBalance?: number) => {
     setOrders((prev) => [newOrder, ...prev]);
     if (typeof newBalance === 'number' && user) {
-      setUser((prev) => prev ? ({ ...prev, wallet_balance: newBalance }) : null);
+      setUser((prev) => (prev ? { ...prev, wallet_balance: newBalance } : null));
     }
-    api.getMe().then((fresh) => {
-      if (fresh) setUser(fresh);
-    }).catch(() => {});
-    // Navigate to appropriate orders tab
+    api
+      .getMe()
+      .then((fresh) => {
+        if (fresh) setUser(fresh);
+      })
+      .catch(() => {});
     if (user?.role === 'admin') {
       setActiveTab('admin_orders');
     } else if (user?.role === 'technician') {
@@ -310,62 +334,71 @@ export default function App() {
 
   const handleWalletRechargeSuccess = (newBalance: number) => {
     if (user) {
-      setUser((prev) => prev ? ({ ...prev, wallet_balance: newBalance }) : null);
+      setUser((prev) => (prev ? { ...prev, wallet_balance: newBalance } : null));
     }
     api.getTransactions().then(setTransactions);
   };
 
-  const processingOrdersCount = orders.filter(o => o.status === 'PROCESSING' || o.status === 'PENDING').length;
+  const processingOrdersCount = orders.filter(
+    (o) => o.status === 'PROCESSING' || o.status === 'PENDING'
+  ).length;
+
+  // Hide desktop left sidebar on public guest landing view so the landing experience stays spacious;
+  // render it everywhere when authenticated or inside any workspace/tool tab.
+  const showDesktopSidebar = Boolean(user) || activeTab !== 'home';
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex font-sans selection:bg-emerald-500 selection:text-slate-950">
-      
-      {/* Modern Floating Notification Toast */}
+    <div className="min-h-screen bg-[#090A0D] text-[#F4F5F7] flex font-['DM_Sans',sans-serif] selection:bg-emerald-500 selection:text-[#090A0D]">
+      {/* Floating Notification Toast */}
       {toastNotification && (
         <div className="fixed top-5 right-5 z-50 animate-in slide-in-from-top-4 fade-in duration-300 pointer-events-none">
-          <div className="flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-900/95 border border-emerald-500/40 text-slate-100 shadow-2xl shadow-emerald-950/40 backdrop-blur-xl">
-            <div className="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
-              <CheckCircle2 className="w-4 h-4 stroke-[2.5]" />
+          <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-[#111318]/95 border border-emerald-500/35 text-[#F4F5F7] shadow-2xl backdrop-blur-xl">
+            <div className="w-7 h-7 rounded-lg bg-emerald-500/15 text-emerald-400 flex items-center justify-center shrink-0">
+              <CheckCircle2 className="w-4 h-4 stroke-[2.25]" />
             </div>
-            <p className="text-xs font-bold text-slate-200">{toastNotification.message}</p>
+            <p className="text-xs font-medium text-[#F4F5F7]">{toastNotification.message}</p>
           </div>
         </div>
       )}
 
-      {/* 1. Desktop Left Sidebar (Fixed) */}
-      <div className="hidden lg:flex shrink-0 h-screen sticky top-0">
-        <Sidebar
-          user={user}
-          currentTab={activeTab}
-          onSelectTab={handleSelectTab}
-          currency={currency}
-          onOpenWalletModal={() => {
-            if (!user) {
-              handleOpenAuth('login');
-            } else {
-              setIsWalletModalOpen(true);
+      {/* 1. Desktop Left Sidebar (Workspace Mode / Logged-in) */}
+      {showDesktopSidebar && (
+        <div className="hidden lg:flex shrink-0 h-screen sticky top-0">
+          <Sidebar
+            user={user}
+            currentTab={activeTab}
+            onSelectTab={handleSelectTab}
+            currency={currency}
+            onOpenWalletModal={() => {
+              if (!user) {
+                handleOpenAuth('login');
+              } else {
+                setIsWalletModalOpen(true);
+              }
+            }}
+            onSwitchRole={handleSwitchRole}
+            onLogout={handleRequestLogout}
+            onOpenAuth={handleOpenAuth}
+            pendingOrdersCount={processingOrdersCount}
+            liveAlertsCount={unreadAdminAlerts}
+            isCollapsed={isSidebarCollapsed}
+            onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
+            onOpenSupabaseModal={
+              user?.role === 'admin' ? () => setIsSupabaseModalOpen(true) : undefined
             }
-          }}
-          onSwitchRole={handleSwitchRole}
-          onLogout={handleRequestLogout}
-          onOpenAuth={handleOpenAuth}
-          pendingOrdersCount={processingOrdersCount}
-          liveAlertsCount={unreadAdminAlerts}
-          isCollapsed={isSidebarCollapsed}
-          onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
-          onOpenSupabaseModal={user?.role === 'admin' ? () => setIsSupabaseModalOpen(true) : undefined}
-        />
-      </div>
+          />
+        </div>
+      )}
 
       {/* 2. Mobile Sidebar Drawer Overlay */}
       {isMobileSidebarOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden animate-in fade-in duration-200">
-          <div 
-            className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm"
+          <div
+            className="fixed inset-0 bg-[#090A0D]/80 backdrop-blur-sm"
             onClick={() => setIsMobileSidebarOpen(false)}
             aria-hidden="true"
           />
-          <div className="relative w-[88vw] max-w-sm h-full shadow-2xl z-10 flex flex-col bg-slate-950 animate-in slide-in-from-left duration-250">
+          <div className="relative w-[88vw] max-w-sm h-full shadow-2xl z-10 flex flex-col bg-[#0D0F13] animate-in slide-in-from-left duration-250">
             <Sidebar
               user={user}
               currentTab={activeTab}
@@ -392,10 +425,14 @@ export default function App() {
               liveAlertsCount={unreadAdminAlerts}
               isCollapsed={false}
               onCloseMobile={() => setIsMobileSidebarOpen(false)}
-              onOpenSupabaseModal={user?.role === 'admin' ? () => {
-                setIsMobileSidebarOpen(false);
-                setIsSupabaseModalOpen(true);
-              } : undefined}
+              onOpenSupabaseModal={
+                user?.role === 'admin'
+                  ? () => {
+                      setIsMobileSidebarOpen(false);
+                      setIsSupabaseModalOpen(true);
+                    }
+                  : undefined
+              }
             />
           </div>
         </div>
@@ -407,7 +444,7 @@ export default function App() {
         <Header
           user={user}
           currency={currency}
-          onToggleCurrency={() => setCurrency(prev => prev === 'XOF' ? 'USD' : 'XOF')}
+          onToggleCurrency={() => setCurrency((prev) => (prev === 'XOF' ? 'USD' : 'XOF'))}
           onOpenWalletModal={() => {
             if (!user) {
               handleOpenAuth('login');
@@ -421,26 +458,32 @@ export default function App() {
           setActiveTab={handleSelectTab}
           orderCount={processingOrdersCount}
           onToggleMobileSidebar={() => setIsMobileSidebarOpen(true)}
-          onOpenSupabaseModal={user?.role === 'admin' ? () => setIsSupabaseModalOpen(true) : undefined}
+          onOpenSupabaseModal={
+            user?.role === 'admin' ? () => setIsSupabaseModalOpen(true) : undefined
+          }
+          showDesktopSidebar={showDesktopSidebar}
         />
 
         {/* PWA Install Banner */}
         {showInstallBanner && (
-          <div className="bg-gradient-to-r from-emerald-950 via-slate-900 to-teal-950 border-b border-emerald-500/30 px-4 py-2.5 flex items-center justify-between text-xs">
-            <div className="flex items-center gap-2 text-emerald-300">
-              <DownloadCloud className="w-4 h-4 text-emerald-400" />
-              <span>Installez l'application NextGenUnlockGSM sur votre smartphone pour un accès instantané.</span>
+          <div className="bg-[#111318] border-b border-white/[0.08] px-4 sm:px-6 lg:px-10 py-2.5 flex items-center justify-between text-xs">
+            <div className="flex items-center gap-2 text-[#D1D5DB]">
+              <DownloadCloud className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>
+                Installez l&apos;application NextGenUnlockGSM sur votre appareil pour un accès
+                direct.
+              </span>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 shrink-0">
               <button
                 onClick={handleInstallPWA}
-                className="px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs shadow-sm"
+                className="px-3 py-1 rounded-md bg-emerald-500 hover:bg-emerald-400 text-[#090A0D] font-semibold text-xs cursor-pointer"
               >
                 Installer
               </button>
               <button
                 onClick={() => setShowInstallBanner(false)}
-                className="text-slate-400 hover:text-slate-200 px-1"
+                className="text-[#9CA3AF] hover:text-[#F4F5F7] px-1 cursor-pointer"
               >
                 ✕
               </button>
@@ -448,282 +491,358 @@ export default function App() {
           </div>
         )}
 
-        {/* Guest Banner if not logged in */}
-        {!user && !isAuthOpen && (
-          <div className="bg-slate-900/90 border-b border-slate-800 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-              <p className="text-xs text-slate-300">
-                Vous naviguez sur la plateforme officielle. <strong className="text-slate-100">Connectez-vous</strong> pour commander des déblocages et gérer vos crédits.
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => handleOpenAuth('login')}
-                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs flex items-center gap-1.5 transition-colors border border-slate-700"
-              >
-                <LogIn className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Se connecter</span>
-              </button>
-              <button
-                onClick={() => handleOpenAuth('register')}
-                className="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-md shadow-emerald-500/20 transition-all"
-              >
-                <UserPlus className="w-3.5 h-3.5 stroke-[2.5]" />
-                <span>Créer un compte</span>
-              </button>
-            </div>
-          </div>
-        )}
-
         {/* Main Dashboard Views Router */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+        <main className="flex-1 px-4 sm:px-6 lg:px-10 py-6 lg:py-8 max-w-[1320px] w-full mx-auto">
           <ErrorBoundary>
             {/* Universal Home Landing View */}
-          {activeTab === 'home' && (
-            <HomePage
-              services={services}
-              currency={currency}
-              currentUser={user}
-              onNavigateTab={handleSelectTab}
-              onOpenOrderModal={handleOpenOrderModal}
-              onOpenAuth={handleOpenAuth}
-            />
-          )}
+            {activeTab === 'home' && (
+              <HomePage
+                services={services}
+                currency={currency}
+                currentUser={user}
+                onNavigateTab={handleSelectTab}
+                onOpenOrderModal={handleOpenOrderModal}
+                onOpenAuth={handleOpenAuth}
+              />
+            )}
 
-          {/* NextGen Academy View (Shared across roles / guests) */}
-          {(activeTab === 'academy' || activeTab === 'manager_academy' || activeTab === 'tech_academy') && (
-            <AcademyView
-              currentUser={user || {
-                id: 'guest_user',
-                email: 'invite@nextgen.com',
-                name: 'Invité NextGen',
-                phone: '+229 00 00 00 00',
-                role: 'client',
-                wallet_balance: 0,
-                status: 'ACTIVE',
-                created_at: new Date().toISOString(),
-                permissions: DEFAULT_ROLE_PERMISSIONS.client,
-              }}
-              onUpdateProfile={loadAppData}
-              onOpenDepositModal={() => setIsWalletModalOpen(true)}
-            />
-          )}
-
-          {/* Software & Operating System Licenses Hub (Universal across roles & guests) */}
-          {(activeTab === 'software_licenses' || activeTab === 'client_software_licenses' || activeTab === 'tech_software_licenses' || activeTab === 'manager_software_licenses') && (
-            <SoftwareLicensesView
-              currentUser={user}
-              currency={currency}
-              onOpenAuth={(mode) => { setAuthInitialMode(mode || 'login'); setIsAuthOpen(true); }}
-              onOpenWalletModal={() => setIsWalletModalOpen(true)}
-              onNavigateTab={handleSelectTab}
-            />
-          )}
-
-          {/* License & Server Rental Hub (10m, 20m, 30m, 1h - 7j) */}
-          {(activeTab === 'rentals' || activeTab === 'client_rentals' || activeTab === 'tech_rentals' || activeTab === 'manager_rentals') && (
-            <LicenseRentalHub
-              currentUser={user}
-              currency={currency}
-              onOpenAuth={(mode) => { setAuthInitialMode(mode || 'login'); setIsAuthOpen(true); }}
-              onOpenWalletModal={() => {
-                if (!user) {
-                  handleOpenAuth('login');
-                } else {
-                  setIsWalletModalOpen(true);
+            {/* NextGen Academy View (Shared across roles / guests) */}
+            {(activeTab === 'academy' ||
+              activeTab === 'manager_academy' ||
+              activeTab === 'tech_academy') && (
+              <AcademyView
+                currentUser={
+                  user || {
+                    id: 'guest_user',
+                    email: 'invite@nextgen.com',
+                    name: 'Invité NextGen',
+                    phone: '+229 00 00 00 00',
+                    role: 'client',
+                    wallet_balance: 0,
+                    status: 'ACTIVE',
+                    created_at: new Date().toISOString(),
+                    permissions: DEFAULT_ROLE_PERMISSIONS.client,
+                  }
                 }
-              }}
-              onUserUpdated={(updated) => setUser(updated)}
-              onAddNotification={(notif) => setToastNotification({ message: `${notif.title} : ${notif.message}`, type: notif.type === 'error' || notif.type === 'warning' ? 'info' : 'success' })}
-              onNavigateTab={handleSelectTab}
-            />
-          )}
+                onUpdateProfile={loadAppData}
+                onOpenDepositModal={() => setIsWalletModalOpen(true)}
+              />
+            )}
 
-          {/* Interactive Tutorials & Step-by-Step Visual Guides (Particulier & Technicien PRO) */}
-          {(activeTab === 'tutorials' || activeTab === 'client_tutorials' || activeTab === 'tech_tutorials') && (
-            <TutorialsView
-              currentUser={user}
-              onNavigateTab={handleSelectTab}
-              onOpenWalletModal={() => {
-                if (!user) {
-                  handleOpenAuth('login');
-                } else {
-                  setIsWalletModalOpen(true);
+            {/* Software & Operating System Licenses Hub */}
+            {(activeTab === 'software_licenses' ||
+              activeTab === 'client_software_licenses' ||
+              activeTab === 'tech_software_licenses' ||
+              activeTab === 'manager_software_licenses') && (
+              <SoftwareLicensesView
+                currentUser={user}
+                currency={currency}
+                onOpenAuth={(mode) => {
+                  setAuthInitialMode(mode || 'login');
+                  setIsAuthOpen(true);
+                }}
+                onOpenWalletModal={() => setIsWalletModalOpen(true)}
+                onNavigateTab={handleSelectTab}
+              />
+            )}
+
+            {/* License & Server Rental Hub (10m, 20m, 30m, 1h - 7j) */}
+            {(activeTab === 'rentals' ||
+              activeTab === 'client_rentals' ||
+              activeTab === 'tech_rentals' ||
+              activeTab === 'manager_rentals') && (
+              <LicenseRentalHub
+                currentUser={user}
+                currency={currency}
+                onOpenAuth={(mode) => {
+                  setAuthInitialMode(mode || 'login');
+                  setIsAuthOpen(true);
+                }}
+                onOpenWalletModal={() => {
+                  if (!user) {
+                    handleOpenAuth('login');
+                  } else {
+                    setIsWalletModalOpen(true);
+                  }
+                }}
+                onUserUpdated={(updated) => setUser(updated)}
+                onAddNotification={(notif) =>
+                  setToastNotification({
+                    message: `${notif.title} : ${notif.message}`,
+                    type: notif.type === 'error' || notif.type === 'warning' ? 'info' : 'success',
+                  })
                 }
-              }}
-              onOpenAuth={handleOpenAuth}
-            />
-          )}
+                onNavigateTab={handleSelectTab}
+              />
+            )}
 
-          {/* User Profile & Coordinates View */}
-          {activeTab === 'profile' && user && (
-            <ProfilePage
-              user={user}
-              currency={currency}
-              onUpdateUser={(updated) => setUser(updated)}
-              onNavigateTab={handleSelectTab}
-              onOpenWalletModal={() => setIsWalletModalOpen(true)}
-              onShowToast={(msg, type) => setToastNotification({ message: msg, type: type || 'success' })}
-            />
-          )}
+            {/* Interactive Tutorials & Step-by-Step Visual Guides */}
+            {(activeTab === 'tutorials' ||
+              activeTab === 'client_tutorials' ||
+              activeTab === 'tech_tutorials') && (
+              <TutorialsView
+                currentUser={user}
+                onNavigateTab={handleSelectTab}
+                onOpenWalletModal={() => {
+                  if (!user) {
+                    handleOpenAuth('login');
+                  } else {
+                    setIsWalletModalOpen(true);
+                  }
+                }}
+                onOpenAuth={handleOpenAuth}
+              />
+            )}
 
-          {/* Profile fallback if user is not logged in */}
-          {activeTab === 'profile' && !user && (
-            <div className="bg-slate-900/90 border border-slate-800 rounded-3xl p-8 sm:p-12 text-center space-y-5 max-w-md mx-auto my-12 shadow-2xl">
-              <div className="w-16 h-16 rounded-2xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center mx-auto border border-emerald-500/20">
-                <User className="w-8 h-8" />
-              </div>
-              <div className="space-y-1.5">
-                <h2 className="text-xl font-bold text-slate-100">Accès au Profil</h2>
-                <p className="text-xs text-slate-400">Veuillez vous connecter pour consulter vos coordonnées, privilèges et historique de déblocage.</p>
-              </div>
-              <button
-                onClick={() => handleOpenAuth('login')}
-                className="px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs shadow-lg shadow-emerald-500/25 transition-all"
-              >
-                Se Connecter
-              </button>
-            </div>
-          )}
+            {/* User Profile & Coordinates View */}
+            {activeTab === 'profile' && user && (
+              <ProfilePage
+                user={user}
+                currency={currency}
+                onUpdateUser={(updated) => setUser(updated)}
+                onNavigateTab={handleSelectTab}
+                onOpenWalletModal={() => setIsWalletModalOpen(true)}
+                onShowToast={(msg, type) =>
+                  setToastNotification({ message: msg, type: type || 'success' })
+                }
+              />
+            )}
 
-          {/* If user is logged in as ADMIN */}
-          {activeTab !== 'home' && activeTab !== 'profile' && activeTab !== 'tutorials' && activeTab !== 'academy' && activeTab !== 'software_licenses' && activeTab !== 'rentals' && user?.role === 'admin' && (
-            <AdminDashboard
-              currentSubTab={activeTab}
-              onNavigateSubTab={handleSelectTab}
-              currency={currency}
-              currentUser={user}
-              onAlertsCountChange={setUnreadAdminAlerts}
-              onCurrentUserDeleted={() => {
-                resetVisitorSessionOnLogout();
-                setUser(null);
-                setActiveTab('home');
-                setToastNotification({
-                  message: 'Les comptes test ont été supprimés. Connectez-vous avec votre compte administrateur permanent.',
-                  type: 'info',
-                });
-              }}
-            />
-          )}
-
-          {/* If user is logged in as MANAGER (ADMIN RESPONSABLE) */}
-          {activeTab !== 'home' && activeTab !== 'profile' && activeTab !== 'tutorials' && activeTab !== 'academy' && activeTab !== 'manager_academy' && activeTab !== 'software_licenses' && activeTab !== 'manager_software_licenses' && activeTab !== 'rentals' && activeTab !== 'manager_rentals' && user?.role === 'manager' && (
-            <ManagerDashboard
-              currentSubTab={activeTab}
-              onNavigateSubTab={handleSelectTab}
-              currency={currency}
-              currentUser={user}
-            />
-          )}
-
-          {/* If user is logged in as TECHNICIAN */}
-          {activeTab !== 'home' && activeTab !== 'profile' && activeTab !== 'tutorials' && activeTab !== 'tech_tutorials' && activeTab !== 'academy' && activeTab !== 'tech_academy' && activeTab !== 'software_licenses' && activeTab !== 'tech_software_licenses' && activeTab !== 'rentals' && activeTab !== 'tech_rentals' && user?.role === 'technician' && (
-            <>
-              {activeTab === 'tech_assistant' ? (
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between bg-slate-900/80 p-3.5 rounded-2xl border border-slate-800">
-                    <span className="text-xs font-bold text-emerald-400">Assistant IA Dédié aux Techniciens d'Atelier</span>
-                    <button
-                      onClick={() => setActiveTab('tech_overview')}
-                      className="text-xs text-slate-400 hover:text-slate-200 underline font-semibold"
-                    >
-                      ← Retour à l'Atelier
-                    </button>
-                  </div>
-                  <ChatBot 
-                    user={user} 
-                    orderCount={orders.length} 
-                    onOpenAuth={() => { setAuthInitialMode('login'); setIsAuthOpen(true); }}
-                    currentPage="Atelier Technicien - Assistant GSM"
-                    lastAction={orders.length > 0 ? `Dernière commande : ${orders[0].service_name}` : 'Atelier Technicien'}
-                  />
+            {/* Profile fallback if user is not logged in */}
+            {activeTab === 'profile' && !user && (
+              <div className="bg-[#111318] border border-white/[0.08] rounded-2xl p-8 sm:p-12 text-center space-y-5 max-w-md mx-auto my-12">
+                <div className="w-14 h-14 rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center mx-auto border border-emerald-500/20">
+                  <User className="w-7 h-7" />
                 </div>
-              ) : (
-                <TechnicianDashboard
+                <div className="space-y-1.5">
+                  <h2 className="font-display text-xl font-bold text-[#F4F5F7]">Accès au Profil</h2>
+                  <p className="text-xs text-[#9CA3AF]">
+                    Veuillez vous connecter pour consulter vos coordonnées, privilèges et historique
+                    de déblocage.
+                  </p>
+                </div>
+                <button
+                  onClick={() => handleOpenAuth('login')}
+                  className="px-6 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#090A0D] font-semibold text-xs transition-colors cursor-pointer"
+                >
+                  Se Connecter
+                </button>
+              </div>
+            )}
+
+            {/* ADMIN */}
+            {activeTab !== 'home' &&
+              activeTab !== 'profile' &&
+              activeTab !== 'tutorials' &&
+              activeTab !== 'academy' &&
+              activeTab !== 'software_licenses' &&
+              activeTab !== 'rentals' &&
+              user?.role === 'admin' && (
+                <AdminDashboard
                   currentSubTab={activeTab}
                   onNavigateSubTab={handleSelectTab}
                   currency={currency}
                   currentUser={user}
-                  onOpenOrderModal={handleOpenOrderModal}
-                  onOpenWalletModal={() => setIsWalletModalOpen(true)}
-                  onOpenChat={() => {
-                    setAiChatInitialPrompt(undefined);
-                    setActiveTab('tech_assistant');
+                  onAlertsCountChange={setUnreadAdminAlerts}
+                  onCurrentUserDeleted={() => {
+                    resetVisitorSessionOnLogout();
+                    setUser(null);
+                    setActiveTab('home');
+                    setToastNotification({
+                      message:
+                        'Les comptes test ont été supprimés. Connectez-vous avec votre compte administrateur permanent.',
+                      type: 'info',
+                    });
                   }}
-                  onBalanceUpdated={handleWalletRechargeSuccess}
-                  onUserUpdated={(patch) => setUser((prev) => prev ? { ...prev, ...patch } : null)}
                 />
               )}
-            </>
-          )}
 
-          {/* If user is CLIENT or GUEST */}
-          {activeTab !== 'home' && activeTab !== 'profile' && activeTab !== 'tutorials' && activeTab !== 'client_tutorials' && activeTab !== 'academy' && activeTab !== 'software_licenses' && activeTab !== 'client_software_licenses' && activeTab !== 'rentals' && activeTab !== 'client_rentals' && (!user || user.role === 'client') && (
-            <>
-              {activeTab === 'client_support' ? (
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between bg-slate-900/80 p-3.5 rounded-2xl border border-slate-800">
-                    <span className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
-                      Assistance & Support Client 24/7
-                    </span>
-                    <button
-                      onClick={() => setActiveTab('home')}
-                      className="text-xs text-slate-400 hover:text-slate-200 underline font-semibold"
-                    >
-                      ← Retour à l'Accueil
-                    </button>
-                  </div>
-                  <ChatBot 
-                    user={user} 
-                    orderCount={orders.length}
-                    initialPrompt={aiChatInitialPrompt}
-                    onOpenAuth={() => { setAuthInitialMode('login'); setIsAuthOpen(true); }}
-                    currentPage={activeTab === 'client_support' ? 'Assistance Clientèle 24/7' : activeTab}
-                    lastAction={orders.length > 0 ? `Dernière commande : ${orders[0].service_name}` : 'Navigation catalogue'}
-                  />
-                </div>
-              ) : activeTab === 'client_schematics' ? (
-                <div className="space-y-4">
-                  <SchematicsLibrary
-                    onOpenAiAssistant={(prompt) => {
-                      setAiChatInitialPrompt(prompt);
-                      setActiveTab('client_support');
-                    }}
-                    isAdmin={false}
-                  />
-                </div>
-              ) : (
-                <ClientDashboard
+            {/* MANAGER */}
+            {activeTab !== 'home' &&
+              activeTab !== 'profile' &&
+              activeTab !== 'tutorials' &&
+              activeTab !== 'academy' &&
+              activeTab !== 'manager_academy' &&
+              activeTab !== 'software_licenses' &&
+              activeTab !== 'manager_software_licenses' &&
+              activeTab !== 'rentals' &&
+              activeTab !== 'manager_rentals' &&
+              user?.role === 'manager' && (
+                <ManagerDashboard
                   currentSubTab={activeTab}
                   onNavigateSubTab={handleSelectTab}
                   currency={currency}
                   currentUser={user}
-                  onOpenOrderModal={handleOpenOrderModal}
-                  onOpenWalletModal={() => {
-                    if (!user) {
-                      handleOpenAuth('login');
-                    } else {
-                      setIsWalletModalOpen(true);
-                    }
-                  }}
-                  onOpenChat={() => {
-                    setAiChatInitialPrompt(undefined);
-                    setActiveTab('client_support');
-                  }}
-                  onOpenAuth={handleOpenAuth}
-                  onBalanceUpdated={handleWalletRechargeSuccess}
-                  onUserUpdated={(patch) => setUser((prev) => prev ? { ...prev, ...patch } : null)}
                 />
               )}
-            </>
-          )}
+
+            {/* TECHNICIAN */}
+            {activeTab !== 'home' &&
+              activeTab !== 'profile' &&
+              activeTab !== 'tutorials' &&
+              activeTab !== 'tech_tutorials' &&
+              activeTab !== 'academy' &&
+              activeTab !== 'tech_academy' &&
+              activeTab !== 'software_licenses' &&
+              activeTab !== 'tech_software_licenses' &&
+              activeTab !== 'rentals' &&
+              activeTab !== 'tech_rentals' &&
+              user?.role === 'technician' && (
+                <>
+                  {activeTab === 'tech_assistant' ? (
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between bg-[#111318] p-3.5 rounded-xl border border-white/[0.08]">
+                        <span className="text-xs font-semibold text-emerald-400">
+                          Assistant Dédié aux Techniciens d&apos;Atelier
+                        </span>
+                        <button
+                          onClick={() => setActiveTab('tech_overview')}
+                          className="text-xs text-[#9CA3AF] hover:text-[#F4F5F7] underline font-medium cursor-pointer"
+                        >
+                          ← Retour à l&apos;Atelier
+                        </button>
+                      </div>
+                      <ChatBot
+                        user={user}
+                        orderCount={orders.length}
+                        onOpenAuth={() => {
+                          setAuthInitialMode('login');
+                          setIsAuthOpen(true);
+                        }}
+                        currentPage="Atelier Technicien - Assistant GSM"
+                        lastAction={
+                          orders.length > 0
+                            ? `Dernière commande : ${orders[0].service_name}`
+                            : 'Atelier Technicien'
+                        }
+                      />
+                    </div>
+                  ) : (
+                    <TechnicianDashboard
+                      currentSubTab={activeTab}
+                      onNavigateSubTab={handleSelectTab}
+                      currency={currency}
+                      currentUser={user}
+                      onOpenOrderModal={handleOpenOrderModal}
+                      onOpenWalletModal={() => setIsWalletModalOpen(true)}
+                      onOpenChat={() => {
+                        setAiChatInitialPrompt(undefined);
+                        setActiveTab('tech_assistant');
+                      }}
+                      onBalanceUpdated={handleWalletRechargeSuccess}
+                      onUserUpdated={(patch) =>
+                        setUser((prev) => (prev ? { ...prev, ...patch } : null))
+                      }
+                    />
+                  )}
+                </>
+              )}
+
+            {/* CLIENT OR GUEST (Guests restricted to public storefront tabs only) */}
+            {activeTab !== 'home' &&
+              activeTab !== 'profile' &&
+              activeTab !== 'tutorials' &&
+              activeTab !== 'client_tutorials' &&
+              activeTab !== 'academy' &&
+              activeTab !== 'software_licenses' &&
+              activeTab !== 'client_software_licenses' &&
+              activeTab !== 'rentals' &&
+              activeTab !== 'client_rentals' &&
+              (!user || user.role === 'client') && (
+                <>
+                  {!user && !PUBLIC_GUEST_TABS.has(activeTab) ? (
+                    <div className="bg-[#111318] border border-white/[0.08] rounded-2xl p-8 sm:p-12 text-center space-y-5 max-w-md mx-auto my-12">
+                      <div className="w-14 h-14 rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center mx-auto border border-emerald-500/20">
+                        <User className="w-7 h-7" />
+                      </div>
+                      <div className="space-y-1.5">
+                        <h2 className="font-display text-xl font-bold text-[#F4F5F7]">Connexion Requise</h2>
+                        <p className="text-xs text-[#9CA3AF]">
+                          Veuillez vous connecter à votre compte pour accéder à votre espace, vos commandes, vos codes promo, le diagnostic IMEI ou la schémathèque.
+                        </p>
+                      </div>
+                      <button
+                        onClick={() => handleOpenAuth('login')}
+                        className="px-6 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#090A0D] font-semibold text-xs transition-colors cursor-pointer"
+                      >
+                        Se Connecter
+                      </button>
+                    </div>
+                  ) : activeTab === 'client_support' ? (
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between bg-[#111318] p-3.5 rounded-xl border border-white/[0.08]">
+                        <span className="text-xs font-semibold text-emerald-400">
+                          Assistance &amp; Support Client 24/7
+                        </span>
+                        <button
+                          onClick={() => setActiveTab('home')}
+                          className="text-xs text-[#9CA3AF] hover:text-[#F4F5F7] underline font-medium cursor-pointer"
+                        >
+                          ← Retour à l&apos;Accueil
+                        </button>
+                      </div>
+                      <ChatBot
+                        user={user}
+                        orderCount={orders.length}
+                        initialPrompt={aiChatInitialPrompt}
+                        onOpenAuth={() => {
+                          setAuthInitialMode('login');
+                          setIsAuthOpen(true);
+                        }}
+                        currentPage={
+                          activeTab === 'client_support' ? 'Assistance Clientèle 24/7' : activeTab
+                        }
+                        lastAction={
+                          orders.length > 0
+                            ? `Dernière commande : ${orders[0].service_name}`
+                            : 'Navigation catalogue'
+                        }
+                      />
+                    </div>
+                  ) : activeTab === 'client_schematics' ? (
+                    <div className="space-y-4">
+                      <SchematicsLibrary
+                        onOpenAiAssistant={(prompt) => {
+                          setAiChatInitialPrompt(prompt);
+                          setActiveTab('client_support');
+                        }}
+                        isAdmin={false}
+                        currentUser={user}
+                      />
+                    </div>
+                  ) : (
+                    <ClientDashboard
+                      currentSubTab={activeTab}
+                      onNavigateSubTab={handleSelectTab}
+                      currency={currency}
+                      currentUser={user}
+                      onOpenOrderModal={handleOpenOrderModal}
+                      onOpenWalletModal={() => {
+                        if (!user) {
+                          handleOpenAuth('login');
+                        } else {
+                          setIsWalletModalOpen(true);
+                        }
+                      }}
+                      onOpenChat={() => {
+                        setAiChatInitialPrompt(undefined);
+                        setActiveTab('client_support');
+                      }}
+                      onOpenAuth={handleOpenAuth}
+                      onBalanceUpdated={handleWalletRechargeSuccess}
+                      onUserUpdated={(patch) =>
+                        setUser((prev) => (prev ? { ...prev, ...patch } : null))
+                      }
+                    />
+                  )}
+                </>
+              )}
           </ErrorBoundary>
         </main>
         <Footer />
       </div>
 
-      {/* Modern Role-Based Authentication Modal / Page */}
+      {/* Role-Based Authentication Modal */}
       {isAuthOpen && (
         <AuthPage
           onAuthSuccess={handleAuthSuccess}
@@ -732,7 +851,7 @@ export default function App() {
         />
       )}
 
-      {/* Modern Logout Confirmation Modal */}
+      {/* Logout Confirmation Modal */}
       <LogoutModal
         isOpen={isLogoutConfirmOpen}
         user={user}
@@ -763,7 +882,7 @@ export default function App() {
         />
       )}
 
-      {/* Supabase PostgreSQL Synchronization Center Modal (Strictly Super Admin) */}
+      {/* Supabase PostgreSQL Synchronization Center Modal */}
       {isSupabaseModalOpen && user?.role === 'admin' && (
         <SupabaseSyncModal
           isOpen={isSupabaseModalOpen}
@@ -772,7 +891,7 @@ export default function App() {
         />
       )}
 
-      {/* Proactive Behavioral Orientation Compass (Clients, Technicians & Guests) */}
+      {/* Proactive Behavioral Orientation Compass */}
       {proactiveGuidance &&
         (!user || (user.role !== 'admin' && user.role !== 'manager')) &&
         activeTab !== 'client_support' &&
@@ -800,4 +919,3 @@ export default function App() {
     </div>
   );
 }
-

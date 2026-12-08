@@ -1,35 +1,21 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  Smartphone, 
-  Search, 
-  Zap, 
-  ShieldCheck, 
-  Sparkles, 
-  ArrowRight, 
-  CheckCircle2, 
-  Clock, 
-  Lock, 
-  CreditCard, 
-  Headphones, 
-  HelpCircle, 
+import {
+  Search,
+  Zap,
+  ArrowRight,
   ChevronRight,
-  Cpu,
-  KeyRound,
-  Download,
-  Flame,
-  Award,
-  Gift,
-  X,
   Tag,
   Copy,
   Check,
-  Timer,
-  Usb
+  X,
+  Smartphone,
+  ShieldCheck,
 } from 'lucide-react';
 import { ServiceItem, UserProfile, PromoCode } from '../types';
 import { useTranslation } from '../i18n/LanguageContext';
 import { api } from '../services/api';
 import { FlashCountdownTimer } from './FlashCountdownTimer';
+import heroAtelierImage from '../assets/images/hero_gsm_atelier_1795814550766.jpg';
 
 interface HomePageProps {
   services: ServiceItem[];
@@ -56,6 +42,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [showPromoBanner, setShowPromoBanner] = useState<boolean>(true);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [flashCountdownEnabled, setFlashCountdownEnabled] = useState<boolean>(true);
+  const [heroImgError, setHeroImgError] = useState<boolean>(false);
   const [liveStats, setLiveStats] = useState<{
     completedOrders: number;
     activeServices: number;
@@ -63,9 +50,9 @@ export const HomePage: React.FC<HomePageProps> = ({
   }>({ completedOrders: 0, activeServices: services.length, activeRentalOffers: 0 });
 
   useEffect(() => {
-    // Fetch platform settings for dynamic crypto bonus rate
-    api.getPlatformSettings()
-      .then(s => {
+    api
+      .getPlatformSettings()
+      .then((s) => {
         if (typeof s.cryptoBonusPercent === 'number') {
           setCryptoBonusPercent(s.cryptoBonusPercent);
         }
@@ -75,14 +62,16 @@ export const HomePage: React.FC<HomePageProps> = ({
       })
       .catch(console.error);
 
-    api.getAdvantageSettings()
-      .then(res => {
+    api
+      .getAdvantageSettings()
+      .then((res) => {
         setFlashCountdownEnabled(Boolean(res.advantageSettings.flashSalesCountdownEnabled));
       })
       .catch(() => {});
 
-    api.getPublicStats()
-      .then(st => {
+    api
+      .getPublicStats()
+      .then((st) => {
         setLiveStats({
           completedOrders: st.completedOrders || 0,
           activeServices: st.activeServices || services.length,
@@ -91,13 +80,17 @@ export const HomePage: React.FC<HomePageProps> = ({
       })
       .catch(() => {});
 
-    // Fetch active promos for homepage notification banner
-    api.getPromoCodes()
-      .then(data => {
-        setPromos(data.filter(p => p.is_active));
-      })
-      .catch(console.error);
-  }, [services.length]);
+    if (currentUser) {
+      api
+        .getPromoCodes()
+        .then((data) => {
+          setPromos(data.filter((p) => p.is_active));
+        })
+        .catch(console.error);
+    } else {
+      setPromos([]);
+    }
+  }, [services.length, currentUser?.id]);
 
   const handleCopyCode = (code: string) => {
     navigator.clipboard.writeText(code);
@@ -105,13 +98,19 @@ export const HomePage: React.FC<HomePageProps> = ({
     setTimeout(() => setCopiedCode(null), 2500);
   };
 
-  const bonusText = cryptoBonusPercent > 0 ? `(+${cryptoBonusPercent}% Bonus)` : '';
+  const bonusText = cryptoBonusPercent > 0 ? `+${cryptoBonusPercent}% Bonus USDT` : '';
 
   const handleQuickImeiCheck = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!currentUser) {
+      onOpenAuth('login');
+      return;
+    }
     const cleanImei = quickImei.replace(/\D/g, '');
     if (cleanImei.length < 14 || cleanImei.length > 15) {
-      setImeiError('Veuillez saisir un numéro IMEI valide à 14 ou 15 chiffres (*#06# sur votre téléphone)');
+      setImeiError(
+        'Veuillez saisir un numéro IMEI valide à 14 ou 15 chiffres (*#06# sur votre téléphone)'
+      );
       return;
     }
     setImeiError(null);
@@ -121,119 +120,111 @@ export const HomePage: React.FC<HomePageProps> = ({
   const topServices = services.slice(0, 6);
 
   const brands = [
-    { name: 'Apple iPhone', count: '14/15/16 Pro Max' },
-    { name: 'Samsung Galaxy', count: 'S24 / Z Flip / A-Series' },
+    { name: 'Apple iPhone', count: '14 / 15 / 16 Pro Max' },
+    { name: 'Samsung Galaxy', count: 'S24 / Z Flip / Série A' },
     { name: 'Xiaomi & Redmi', count: 'HyperOS & MIUI' },
     { name: 'Tecno & Infinix', count: 'FRP & MDM Instantané' },
     { name: 'Huawei & Honor', count: 'Kirin & Qualcomm' },
-    { name: 'Google Pixel', count: 'Pixel 7/8/9 Pro' },
+    { name: 'Google Pixel', count: 'Pixel 7 / 8 / 9 Pro' },
     { name: 'Oppo & Realme', count: 'ColorOS Bypass' },
     { name: 'Motorola', count: 'Fastboot & EDL' },
   ];
 
+  const featuredRentals = [
+    { name: 'UnlockTool', scope: 'Dès 10 min · Déblocage multi-marques', price: '500 XOF' },
+    { name: 'TSM Tool PRO', scope: 'Dès 10 min · FRP & MDM Direct', price: '450 XOF' },
+    { name: 'Pandora Digital', scope: 'Dès 10 min · MTK & Unisoc', price: '800 XOF' },
+    { name: 'Chimera Tool PRO', scope: 'Dès 10 min · Atelier avancé', price: '1 200 XOF' },
+    { name: 'Borneo Schematics', scope: '10 min à 7 jours · Schémas PCB', price: '400 XOF' },
+  ];
+
   return (
-    <div className="space-y-8 animate-in fade-in duration-300 pb-12">
-      
-      {/* 0. ANIMATED PROMO NOTIFICATION BANNER */}
-      {showPromoBanner && promos.length > 0 && (
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-amber-600 via-amber-500 to-emerald-600 p-[1.5px] shadow-xl shadow-amber-500/10 animate-bounce-subtle">
-          <div className="bg-slate-950/95 rounded-[14px] p-3.5 sm:p-4 flex flex-col sm:flex-row items-center justify-between gap-3 relative z-10 backdrop-blur-md">
-            
-            <div className="flex items-center gap-3 w-full sm:w-auto">
-              <div className="p-2.5 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/40 shrink-0 animate-pulse">
-                <Gift className="w-5 h-5 stroke-[2.5]" />
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-amber-500 text-slate-950 shadow-sm font-['JetBrains_Mono']">
-                    {promos[0].flash_badge_text || 'NOUVELLE OFFRE FLASH'}
-                  </span>
-                  <span className="text-xs font-bold text-slate-100 truncate">
-                    {promos[0].title}
-                  </span>
-                  {flashCountdownEnabled && promos[0].is_flash_sale && promos[0].expires_at && (
-                    <FlashCountdownTimer expiresAt={promos[0].expires_at} compact />
-                  )}
-                </div>
-                <p className="text-xs text-slate-300 mt-0.5 line-clamp-1">
-                  {promos[0].description}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2.5 shrink-0 w-full sm:w-auto justify-between sm:justify-end border-t sm:border-t-0 border-slate-800/80 pt-2 sm:pt-0">
-              <div className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 border border-amber-500/40 rounded-xl">
-                <Tag className="w-3.5 h-3.5 text-amber-400" />
-                <span className="text-xs font-bold text-amber-300 font-['JetBrains_Mono'] tracking-wider">
-                  {promos[0].code}
+    <div className="space-y-12 sm:space-y-14 animate-in fade-in duration-300 pb-12">
+      {/* 0. SLEEK PROMO STRIP (Authenticated Users Only) */}
+      {currentUser && showPromoBanner && promos.length > 0 && (
+        <div className="rounded-xl bg-[#111318] border border-white/[0.1] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start sm:items-center gap-3 min-w-0">
+            <Tag className="w-4 h-4 text-[#E5B869] shrink-0 mt-0.5 sm:mt-0" />
+            <div className="min-w-0">
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#E5B869]">
+                  {promos[0].flash_badge_text || 'Offre active'}
                 </span>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => handleCopyCode(promos[0].code)}
-                className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-md transition-all active:scale-95"
-              >
-                {copiedCode === promos[0].code ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 stroke-[3]" />
-                    <span>Copié !</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3.5 h-3.5" />
-                    <span>Copier le Code</span>
-                  </>
+                <span className="text-white/20">·</span>
+                <span className="text-xs font-semibold text-[#F4F5F7] truncate">
+                  {promos[0].title}
+                </span>
+                {flashCountdownEnabled && promos[0].is_flash_sale && promos[0].expires_at && (
+                  <FlashCountdownTimer expiresAt={promos[0].expires_at} compact />
                 )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowPromoBanner(false)}
-                className="p-1.5 rounded-xl hover:bg-slate-800 text-slate-400 hover:text-slate-100 transition-colors ml-1"
-                title="Fermer la notification"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              </div>
+              <p className="text-xs text-[#9CA3AF] mt-0.5 line-clamp-1">
+                {promos[0].description}
+              </p>
             </div>
+          </div>
 
+          <div className="flex items-center gap-2 shrink-0 justify-between sm:justify-end border-t sm:border-t-0 border-white/[0.07] pt-2.5 sm:pt-0">
+            <span className="px-2.5 py-1 rounded-md bg-[#090A0D] border border-white/[0.1] text-xs font-semibold text-[#E5B869] font-mono-tabular tracking-wider">
+              {promos[0].code}
+            </span>
+
+            <button
+              type="button"
+              onClick={() => handleCopyCode(promos[0].code)}
+              className="px-3 py-1.5 rounded-lg bg-[#E5B869] hover:bg-amber-300 text-[#090A0D] font-semibold text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              {copiedCode === promos[0].code ? (
+                <>
+                  <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                  <span>Copié</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>Copier</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowPromoBanner(false)}
+              className="p-1.5 rounded-lg hover:bg-white/[0.06] text-[#9CA3AF] hover:text-[#F4F5F7] transition-colors cursor-pointer"
+              title="Fermer la notification"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
         </div>
       )}
 
-      {/* 1. HERO SECTION */}
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-b from-slate-900 via-slate-900/95 to-slate-950 border border-emerald-500/20 p-6 sm:p-10 lg:p-12 shadow-2xl">
-        {/* Glow ambient background elements */}
-        <div className="absolute top-0 right-0 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute bottom-0 left-0 w-80 h-80 bg-sky-500/10 rounded-full blur-3xl pointer-events-none" />
+      {/* 1. ASYMMETRIC FLAGSHIP HERO */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
+        {/* Left Column: Editorial Copy & IMEI Action */}
+        <div className="lg:col-span-7 flex flex-col justify-center space-y-6">
+          <div className="space-y-4">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-emerald-400">
+              Serveur GSM &amp; Atelier Logiciel · Afrique &amp; International
+            </p>
 
-        <div className="relative z-10 max-w-4xl space-y-6">
-          
-          {/* Top Pill */}
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-bold shadow-inner flex-wrap">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            <span>Serveur NCK & GSM n°1 en Afrique & International</span>
-            <span className="hidden sm:inline text-slate-500">•</span>
-            <span className="hidden sm:inline text-slate-300 font-normal">
-              Paiements : Mobile Money (MTN, Moov, Orange, Wave, Celtiis), Cartes & Crypto USDT {bonusText}
-            </span>
+            <h1 className="font-display text-3xl sm:text-4xl lg:text-[3.05rem] font-bold text-[#F4F5F7] tracking-[-0.03em] leading-[1.07]">
+              {t('home.heroTitle')}
+            </h1>
+
+            <p className="text-sm sm:text-base text-[#9CA3AF] max-w-xl leading-relaxed">
+              {t('home.heroSubtitle')}
+            </p>
           </div>
 
-          {/* Main Title */}
-          <h1 className="text-2xl sm:text-4xl lg:text-5xl font-black text-slate-100 tracking-tight leading-tight">
-            {t('home.heroTitle')}
-          </h1>
-
-          {/* Subtitle */}
-          <p className="text-sm sm:text-base text-slate-300 max-w-2xl leading-relaxed">
-            {t('home.heroSubtitle')}
-          </p>
-
-          {/* Quick IMEI Check Bar right inside Hero */}
-          <div className="pt-2 max-w-2xl">
-            <form onSubmit={handleQuickImeiCheck} className="flex flex-col sm:flex-row gap-2.5">
-              <div className="relative flex-1">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          {/* Quick IMEI Search Bar */}
+          <div className="max-w-xl space-y-2.5 pt-1">
+            <form
+              onSubmit={handleQuickImeiCheck}
+              className="bg-[#111318] border border-white/[0.1] focus-within:border-emerald-500/60 rounded-xl p-1.5 flex flex-col sm:flex-row gap-2 transition-colors"
+            >
+              <div className="relative flex-1 flex items-center">
+                <Search className="w-4 h-4 text-[#6B7280] absolute left-3 pointer-events-none" />
                 <input
                   type="text"
                   maxLength={15}
@@ -243,206 +234,289 @@ export const HomePage: React.FC<HomePageProps> = ({
                     if (imeiError) setImeiError(null);
                   }}
                   placeholder={t('home.checkImeiPlaceholder')}
-                  className="w-full bg-slate-950/80 border border-slate-700 hover:border-emerald-500/50 focus:border-emerald-500 rounded-2xl pl-10 pr-4 py-3 text-xs sm:text-sm text-slate-100 font-['JetBrains_Mono'] placeholder:text-slate-500 transition-all outline-none"
+                  className="w-full bg-transparent pl-9 pr-3 py-2.5 text-sm text-[#F4F5F7] font-mono-tabular placeholder:text-[#6B7280] outline-none"
                 />
               </div>
 
               <button
                 type="submit"
-                className="px-6 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/25 transition-all shrink-0"
+                className="px-5 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#090A0D] font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition-colors shrink-0 cursor-pointer whitespace-nowrap"
               >
-                <Zap className="w-4 h-4 fill-slate-950 stroke-[2.5]" />
+                <Zap className="w-4 h-4 stroke-[2.25]" />
                 <span>{t('home.instantCheck')}</span>
               </button>
             </form>
 
             {imeiError && (
-              <p className="mt-2 text-xs font-semibold text-rose-400 flex items-center gap-1.5">
-                <span>⚠️ {imeiError}</span>
-              </p>
+              <p className="text-xs font-medium text-rose-400">{imeiError}</p>
             )}
 
-            <p className="mt-2 text-[11px] text-slate-400 flex items-center gap-2">
-              <span>💡 Astuce : Tapez <strong className="text-emerald-300 font-mono">*#06#</strong> sur le clavier d'appel de votre téléphone pour afficher l'IMEI.</span>
+            <p className="text-xs text-[#6B7280]">
+              Astuce : composez{' '}
+              <span className="text-[#D1D5DB] font-mono-tabular font-semibold">*#06#</span> sur
+              votre appareil pour afficher l&apos;IMEI instantanément.
             </p>
           </div>
 
-          {/* Quick Navigation Badges */}
-          <div className="pt-2 flex flex-wrap items-center gap-3">
+          {/* Quiet Editorial Links (No Pill Spam) */}
+          <div className="pt-2 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-white/[0.07]">
             <button
               onClick={() => onNavigateTab('client_services')}
-              className="px-4 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-750 text-slate-200 text-xs font-bold flex items-center gap-1.5 border border-slate-700 transition-all"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#F4F5F7] hover:text-emerald-400 transition-colors py-1 cursor-pointer"
             >
-              <Zap className="w-3.5 h-3.5 text-emerald-400" />
               <span>{t('nav.catalog')}</span>
-            </button>
-
-            <button
-              onClick={() => onNavigateTab('client_imei')}
-              className="px-4 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-750 text-slate-200 text-xs font-bold flex items-center gap-1.5 border border-slate-700 transition-all"
-            >
-              <Search className="w-3.5 h-3.5 text-sky-400" />
-              <span>{t('nav.imeiChecker')}</span>
+              <ChevronRight className="w-3.5 h-3.5 text-emerald-400" />
             </button>
 
             <button
               onClick={() => onNavigateTab('rentals')}
-              className="px-4 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 text-xs font-bold flex items-center gap-1.5 border border-cyan-500/40 transition-all"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#F4F5F7] hover:text-emerald-400 transition-colors py-1 cursor-pointer"
             >
-              <Timer className="w-3.5 h-3.5 text-cyan-300" />
-              <span>Louer une Licence dès 10 min</span>
+              <span>Louer un outil dès 10 min</span>
+              <ChevronRight className="w-3.5 h-3.5 text-emerald-400" />
             </button>
 
             <button
               onClick={() => onNavigateTab('client_support')}
-              className="px-4 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-750 text-slate-200 text-xs font-bold flex items-center gap-1.5 border border-slate-700 transition-all"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#9CA3AF] hover:text-[#F4F5F7] transition-colors py-1 cursor-pointer"
             >
-              <Headphones className="w-3.5 h-3.5 text-emerald-400" />
               <span>{t('nav.support')}</span>
+              <ChevronRight className="w-3.5 h-3.5" />
             </button>
           </div>
-
-        </div>
-      </section>
-
-      {/* 2. STATS BAR */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-3.5 sm:p-4 flex items-center gap-3">
-          <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
-            <CheckCircle2 className="w-5 h-5 sm:w-6 sm:h-6" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-base sm:text-xl font-black text-slate-100 font-['JetBrains_Mono'] whitespace-nowrap">99.8%</p>
-            <p className="text-[10px] sm:text-[11px] text-slate-400 font-semibold truncate">{t('home.successRate')}</p>
-          </div>
         </div>
 
-        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-3.5 sm:p-4 flex items-center gap-3">
-          <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-sky-500/10 border border-sky-500/20 flex items-center justify-center text-sky-400 shrink-0">
-            <Clock className="w-5 h-5 sm:w-6 sm:h-6" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-base sm:text-xl font-black text-slate-100 font-['JetBrains_Mono'] whitespace-nowrap">&lt; 10 min</p>
-            <p className="text-[10px] sm:text-[11px] text-slate-400 font-semibold truncate">{t('home.processingTime')}</p>
-          </div>
-        </div>
-
-        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-3.5 sm:p-4 flex items-center gap-3">
-          <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 shrink-0">
-            <CreditCard className="w-5 h-5 sm:w-6 sm:h-6" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-xs sm:text-sm font-black text-slate-100 font-['JetBrains_Mono'] leading-tight">MoMo, CB & Crypto</p>
-            <p className="text-[10px] sm:text-[11px] text-emerald-400 font-semibold mt-0.5 truncate">
-              USDT Web3 {bonusText}, MTN, Moov, Orange, Wave, Celtiis, CB
-            </p>
-          </div>
-        </div>
-
-        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-3.5 sm:p-4 flex items-center gap-3">
-          <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
-            <Award className="w-5 h-5 sm:w-6 sm:h-6" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-base sm:text-xl font-black text-slate-100 font-['JetBrains_Mono'] whitespace-nowrap leading-none">
-              {liveStats.completedOrders > 0
-                ? liveStats.completedOrders.toLocaleString('fr-FR')
-                : `${liveStats.activeServices || services.length} Services`}
-            </p>
-            <p className="text-[10px] sm:text-[11px] text-slate-400 font-semibold truncate mt-1">
-              {liveStats.completedOrders > 0 ? 'Commandes Traitées (En Direct)' : 'Catalogue GSM & Licences Actives'}
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* 3. SUPPORTED BRANDS MARQUEE */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
-            <Smartphone className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Marques & Constructeurs Pris en Charge</span>
-          </h3>
-          <span className="text-[11px] text-emerald-400 font-mono font-bold">Tous Modèles Couverts (Anciens & Récents)</span>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-          {brands.map((b, idx) => (
-            <div 
-              key={idx}
-              className="p-3 bg-slate-900/60 hover:bg-slate-900 border border-slate-800 hover:border-slate-700 rounded-2xl transition-colors flex items-center justify-between"
-            >
-              <div>
-                <p className="text-xs font-bold text-slate-200">{b.name}</p>
-                <p className="text-[10px] text-slate-400">{b.count}</p>
+        {/* Right Column: Framed Hardware Atelier Visual */}
+        <div className="lg:col-span-5">
+          <div className="relative h-full min-h-[280px] lg:min-h-[420px] rounded-2xl overflow-hidden border border-white/[0.1] bg-[#111318] flex flex-col justify-end">
+            {!heroImgError ? (
+              <img
+                src={heroAtelierImage}
+                alt="Atelier matériel et outils GSM NextGenUnlock"
+                referrerPolicy="no-referrer"
+                onError={() => setHeroImgError(true)}
+                className="absolute inset-0 w-full h-full object-cover object-center"
+              />
+            ) : (
+              <div className="absolute inset-0 bg-gradient-to-br from-[#171A21] via-[#111318] to-[#090A0D] flex items-center justify-center">
+                <Smartphone className="w-16 h-16 text-emerald-500/30" />
               </div>
-              <span className="w-2 h-2 rounded-full bg-emerald-400/80" />
+            )}
+
+            <div className="absolute inset-0 bg-gradient-to-t from-[#090A0D] via-[#090A0D]/55 to-transparent" />
+
+            <div className="relative z-10 p-6 space-y-2">
+              <div className="flex items-center gap-2 text-xs font-medium text-emerald-400">
+                <ShieldCheck className="w-4 h-4 shrink-0" />
+                <span>Livraison automatisée &amp; paiements certifiés</span>
+              </div>
+              <p className="text-xs text-[#D1D5DB] leading-relaxed">
+                MTN, Moov, Orange, Wave, Celtiis, Cartes Bancaires &amp; Crypto USDT{' '}
+                {bonusText && (
+                  <span className="text-[#E5B869] font-medium">({bonusText})</span>
+                )}
+              </p>
             </div>
-          ))}
+          </div>
         </div>
       </section>
 
-      {/* 4. TOP SERVICES SHOWCASE */}
-      <section className="space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-lg font-black text-slate-100 flex items-center gap-2">
-              <Flame className="w-5 h-5 text-amber-400" />
-              <span>Services les Plus Populaires</span>
+      {/* 2. HAIRLINE 4-COLUMN METRIC STRIP */}
+      <section className="bg-[#111318] border border-white/[0.08] rounded-2xl grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-white/[0.08]">
+        <div className="p-5 sm:p-6 space-y-1">
+          <p className="text-xl sm:text-2xl font-semibold text-[#F4F5F7] font-mono-tabular">
+            99.8%
+          </p>
+          <p className="text-xs text-[#9CA3AF]">{t('home.successRate')}</p>
+        </div>
+
+        <div className="p-5 sm:p-6 space-y-1">
+          <p className="text-xl sm:text-2xl font-semibold text-[#F4F5F7] font-mono-tabular">
+            &lt; 10 min
+          </p>
+          <p className="text-xs text-[#9CA3AF]">{t('home.processingTime')}</p>
+        </div>
+
+        <div className="p-5 sm:p-6 space-y-1">
+          <p className="text-base sm:text-lg font-semibold text-[#F4F5F7] font-display">
+            MoMo, CB &amp; USDT
+          </p>
+          <p className="text-xs text-[#9CA3AF] truncate">
+            {bonusText ? `${bonusText} · Mobile Money & Cartes` : 'Mobile Money, Cartes & Web3'}
+          </p>
+        </div>
+
+        <div className="p-5 sm:p-6 space-y-1">
+          <p className="text-xl sm:text-2xl font-semibold text-emerald-400 font-mono-tabular">
+            {liveStats.completedOrders > 0
+              ? liveStats.completedOrders.toLocaleString('fr-FR')
+              : `${liveStats.activeServices || services.length}`}
+          </p>
+          <p className="text-xs text-[#9CA3AF]">
+            {liveStats.completedOrders > 0
+              ? 'Commandes traitées en direct'
+              : 'Services GSM actifs'}
+          </p>
+        </div>
+      </section>
+
+      {/* 3. ASYMMETRIC BENTO: LOCATION EXPRESS & CONSTRUCTEURS */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Left Feature (7 cols): Rental Showcase */}
+        <div className="lg:col-span-7 bg-[#111318] border border-white/[0.08] rounded-2xl p-6 sm:p-8 flex flex-col justify-between space-y-6">
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-4">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-emerald-400">
+                Location Express · Dès 10 minutes
+              </span>
+              <span className="text-xs text-[#9CA3AF] font-mono-tabular">10 min – 7 jours</span>
+            </div>
+
+            <h2 className="font-display text-xl sm:text-2xl font-bold text-[#F4F5F7] tracking-tight">
+              Louez vos logiciels GSM uniquement le temps de l&apos;intervention.
             </h2>
-            <p className="text-xs text-slate-400">Déblocages réseau instantanés et déverrouillages de sécurité certifiés</p>
+
+            <p className="text-xs sm:text-sm text-[#9CA3AF] leading-relaxed">
+              Réservez une session de{' '}
+              <span className="text-[#F4F5F7] font-mono-tabular">10 min à 7 jours</span> selon vos
+              besoins. Le décompte démarre uniquement à l&apos;activation de votre accès, avec
+              cashback fidélité si vous libérez la session plus tôt.
+            </p>
+          </div>
+
+          <div className="border-t border-white/[0.08] divide-y divide-white/[0.06]">
+            {featuredRentals.map((tool) => (
+              <button
+                key={tool.name}
+                type="button"
+                onClick={() => onNavigateTab('rentals')}
+                className="w-full py-3 flex items-center justify-between gap-4 text-left hover:bg-white/[0.02] px-2 -mx-2 rounded-lg transition-colors group cursor-pointer"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-[#F4F5F7] group-hover:text-emerald-400 transition-colors">
+                    {tool.name}
+                  </p>
+                  <p className="text-xs text-[#9CA3AF] truncate">{tool.scope}</p>
+                </div>
+                <div className="flex items-center gap-3 shrink-0">
+                  <span className="text-xs font-semibold text-emerald-400 font-mono-tabular">
+                    {tool.price}
+                  </span>
+                  <ArrowRight className="w-3.5 h-3.5 text-[#6B7280] group-hover:text-emerald-400 transition-colors" />
+                </div>
+              </button>
+            ))}
+          </div>
+
+          <div className="pt-1">
+            <button
+              type="button"
+              onClick={() => onNavigateTab('rentals')}
+              className="px-4 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#090A0D] font-semibold text-xs sm:text-sm inline-flex items-center gap-2 transition-colors cursor-pointer"
+            >
+              <span>Ouvrir l&apos;Espace Location</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Right Companion (5 cols): Supported Manufacturers */}
+        <div className="lg:col-span-5 bg-[#111318] border border-white/[0.08] rounded-2xl p-6 sm:p-8 flex flex-col justify-between space-y-6">
+          <div className="space-y-1.5">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#9CA3AF]">
+              Compatibilité matérielle
+            </span>
+            <h2 className="font-display text-xl font-bold text-[#F4F5F7] tracking-tight">
+              Constructeurs couverts
+            </h2>
+            <p className="text-xs text-[#9CA3AF]">
+              Prise en charge complète des générations récentes et modèles précédents.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            {brands.map((b) => (
+              <div
+                key={b.name}
+                className="p-3 bg-[#090A0D] border border-white/[0.07] rounded-xl space-y-0.5"
+              >
+                <p className="text-xs font-semibold text-[#F4F5F7]">{b.name}</p>
+                <p className="text-[11px] text-[#9CA3AF] truncate">{b.count}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="pt-2 border-t border-white/[0.07] flex items-center justify-between">
+            <span className="text-xs text-[#9CA3AF]">Tester la compatibilité d&apos;un modèle</span>
+            <button
+              onClick={() => onNavigateTab('client_imei')}
+              className="text-xs font-semibold text-emerald-400 hover:text-emerald-300 inline-flex items-center gap-1 cursor-pointer"
+            >
+              <span>Vérif IMEI</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* 4. POPULAR SERVICES GRID */}
+      <section className="space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+          <div className="space-y-1">
+            <h2 className="font-display text-xl sm:text-2xl font-bold text-[#F4F5F7] tracking-tight">
+              Services les plus populaires
+            </h2>
+            <p className="text-xs sm:text-sm text-[#9CA3AF]">
+              Déblocages réseau et déverrouillages logiciels certifiés.
+            </p>
           </div>
 
           <button
             onClick={() => onNavigateTab('client_services')}
-            className="text-xs text-emerald-400 hover:text-emerald-300 font-bold flex items-center gap-1"
+            className="text-xs font-semibold text-emerald-400 hover:text-emerald-300 inline-flex items-center gap-1.5 self-start sm:self-auto cursor-pointer"
           >
             <span>Voir tout le catalogue ({services.length})</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {topServices.map((service) => {
-            const priceDisplay = currency === 'XOF'
-              ? `${service.priceXOF.toLocaleString('fr-FR')} XOF`
-              : `$${(service.priceXOF / 615).toFixed(2)} USD`;
+            const priceDisplay =
+              currency === 'XOF'
+                ? `${service.priceXOF.toLocaleString('fr-FR')} XOF`
+                : `$${(service.priceXOF / 615).toFixed(2)} USD`;
 
             return (
               <div
                 key={service.id}
-                className="bg-slate-900/80 hover:bg-slate-900 border border-slate-800 hover:border-emerald-500/40 rounded-2xl p-4 flex flex-col justify-between space-y-4 transition-all group shadow-sm hover:shadow-emerald-950/20"
+                className="bg-[#111318] border border-white/[0.08] hover:border-white/[0.18] rounded-2xl p-5 flex flex-col justify-between space-y-5 transition-colors group"
               >
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                      {service.category}
-                    </span>
-                    <span className="text-xs font-semibold text-slate-400 flex items-center gap-1">
-                      <Clock className="w-3 h-3 text-slate-500" />
-                      <span>{service.estimatedTime || '1 - 30 min'}</span>
-                    </span>
-                  </div>
+                <div className="space-y-2.5">
+                  <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#9CA3AF]">
+                    {service.category} · {service.estimatedTime || '1 - 30 min'}
+                  </p>
 
-                  <h3 className="mt-2 text-sm font-bold text-slate-100 group-hover:text-emerald-300 transition-colors">
+                  <h3 className="font-display text-base font-semibold text-[#F4F5F7] group-hover:text-emerald-300 transition-colors leading-snug">
                     {service.name}
                   </h3>
-                  <p className="text-xs text-slate-400 mt-1 line-clamp-2 leading-relaxed">
+
+                  <p className="text-xs text-[#9CA3AF] line-clamp-2 leading-relaxed">
                     {service.description}
                   </p>
                 </div>
 
-                <div className="pt-3 border-t border-slate-800/80 flex items-center justify-between">
+                <div className="pt-4 border-t border-white/[0.07] flex items-center justify-between gap-3">
                   <div>
-                    <span className="text-[10px] text-slate-400 block font-medium">{t('home.priceFrom')}</span>
-                    <span className="text-sm font-bold text-emerald-400 font-['JetBrains_Mono']">
+                    <span className="text-[11px] text-[#6B7280] block">{t('home.priceFrom')}</span>
+                    <span className="text-sm font-semibold text-emerald-400 font-mono-tabular">
                       {priceDisplay}
                     </span>
                   </div>
 
                   <button
                     onClick={() => onOpenOrderModal(service)}
-                    className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold flex items-center gap-1 shadow-sm transition-all"
+                    className="px-3.5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#090A0D] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                   >
                     <span>{t('home.orderNow')}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -454,129 +528,83 @@ export const HomePage: React.FC<HomePageProps> = ({
         </div>
       </section>
 
-      {/* 4B. LOCATION EXPRESS DÈS 10 MINUTES SHOWCASE */}
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-slate-950 to-cyan-950/35 border border-cyan-500/30 p-6 sm:p-8 shadow-2xl space-y-5">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-2 max-w-2xl">
-            <div className="inline-flex items-center gap-2 text-xs font-bold text-cyan-300">
-              <Timer className="w-4 h-4 text-cyan-400" />
-              <span>Location Flash & Serveurs GSM — Micro-Sessions dès 10 Minutes</span>
-            </div>
-            <h2 className="text-xl sm:text-2xl font-black text-slate-100 tracking-tight">
-              Louez UnlockTool, TSM PRO, Pandora ou Chimera uniquement le temps de votre réparation.
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-              Choisissez <strong className="text-cyan-300 font-['JetBrains_Mono'] tabular-nums">10 min, 20 min, 30 min, 1h, 2h</strong> via Pont USB Cloud instantané ou <strong className="text-emerald-300 font-['JetBrains_Mono'] tabular-nums">6h à 7 jours</strong>. Le chronomètre démarre uniquement quand vos pilotes sont prêts, avec bonus Cashback si vous terminez avant l'heure.
+      {/* 5. 3-STEP EDITORIAL PROCESS */}
+      <section className="bg-[#111318] border border-white/[0.08] rounded-2xl p-6 sm:p-8 space-y-6">
+        <div className="space-y-1">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-emerald-400">
+            Processus automatisé
+          </p>
+          <h2 className="font-display text-xl font-bold text-[#F4F5F7]">
+            Comment débloquer votre téléphone en 3 étapes
+          </h2>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:divide-x md:divide-white/[0.08]">
+          <div className="space-y-2 md:pr-6">
+            <span className="text-xs font-mono-tabular font-semibold text-emerald-400">01.</span>
+            <h3 className="font-display text-sm font-semibold text-[#F4F5F7]">Tapez *#06#</h3>
+            <p className="text-xs text-[#9CA3AF] leading-relaxed">
+              Relevez le numéro IMEI à 15 chiffres affiché sur l&apos;appareil et vérifiez sa
+              compatibilité directe sur la plateforme.
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => onNavigateTab('rentals')}
-            className="px-5 py-3 rounded-2xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-cyan-500/20 transition-all shrink-0 self-start lg:self-center whitespace-nowrap"
-          >
-            <Usb className="w-4 h-4 stroke-[2.5]" />
-            <span>Ouvrir l'Espace Location</span>
-            <ArrowRight className="w-4 h-4 stroke-[2.5]" />
-          </button>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
-          {[
-            { name: 'UnlockTool', tag: 'Dès 10 min • USB Cloud', price: '500 XOF' },
-            { name: 'TSM Tool PRO', tag: 'Dès 10 min • Direct / USB', price: '450 XOF' },
-            { name: 'Pandora Digital', tag: 'Dès 10 min • MTK/Unisoc', price: '800 XOF' },
-            { name: 'Chimera Tool PRO', tag: 'Dès 10 min • Bridge Pro', price: '1 200 XOF' },
-            { name: 'Borneo Schematics', tag: '10 min à 7 jours • PCB', price: '400 XOF' },
-          ].map((tool) => (
-            <button
-              key={tool.name}
-              type="button"
-              onClick={() => onNavigateTab('rentals')}
-              className="text-left p-3.5 rounded-2xl bg-slate-950/75 hover:bg-slate-900 border border-slate-800 hover:border-cyan-500/40 transition-all group"
-            >
-              <p className="text-xs font-extrabold text-slate-100 group-hover:text-cyan-300 truncate">{tool.name}</p>
-              <p className="text-[11px] text-slate-400 mt-0.5 truncate">{tool.tag}</p>
-              <p className="text-xs font-black text-cyan-300 font-['JetBrains_Mono'] tabular-nums mt-2">{tool.price}</p>
-            </button>
-          ))}
-        </div>
-      </section>
-
-      {/* 5. HOW IT WORKS 3-STEP GUIDE */}
-      <section className="bg-slate-900/60 border border-slate-800 rounded-3xl p-6 sm:p-8 space-y-6">
-        <div className="text-center max-w-lg mx-auto space-y-2">
-          <span className="text-xs font-bold uppercase tracking-wider text-emerald-400">Processus Automatisé</span>
-          <h2 className="text-xl font-black text-slate-100">Comment débloquer votre téléphone en 3 étapes ?</h2>
-          <p className="text-xs text-slate-400">Simple, rapide et sans risque pour votre garantie constructeur.</p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="p-5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-3">
-            <div className="w-9 h-9 rounded-xl bg-sky-500/10 border border-sky-500/30 flex items-center justify-center text-sky-400 font-black text-sm">
-              1
-            </div>
-            <h3 className="text-sm font-bold text-slate-200">Tapez *#06#</h3>
-            <p className="text-xs text-slate-400 leading-relaxed">
-              Récupérez le numéro IMEI à 15 chiffres affiché sur votre écran et vérifiez son statut sur notre plateforme.
+          <div className="space-y-2 md:px-6">
+            <span className="text-xs font-mono-tabular font-semibold text-emerald-400">02.</span>
+            <h3 className="font-display text-sm font-semibold text-[#F4F5F7]">
+              Validez la commande
+            </h3>
+            <p className="text-xs text-[#9CA3AF] leading-relaxed">
+              Choisissez le service adapté et réglez par Mobile Money, Carte Bancaire ou Crypto USDT{' '}
+              {bonusText ? `(${bonusText})` : ''} en toute sécurité.
             </p>
           </div>
 
-          <div className="p-5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-3">
-            <div className="w-9 h-9 rounded-xl bg-purple-500/10 border border-purple-500/30 flex items-center justify-center text-purple-400 font-black text-sm">
-              2
-            </div>
-            <h3 className="text-sm font-bold text-slate-200">Validez la Commande</h3>
-            <p className="text-xs text-slate-400 leading-relaxed">
-              Sélectionnez le service adapté et payez par Mobile Money (MTN, Moov, Orange, Wave, Celtiis), Carte Bancaire ou Crypto USDT {bonusText} en toute sécurité.
-            </p>
-          </div>
-
-          <div className="p-5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-3">
-            <div className="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 font-black text-sm">
-              3
-            </div>
-            <h3 className="text-sm font-bold text-slate-200">Recevez votre Code NCK</h3>
-            <p className="text-xs text-slate-400 leading-relaxed">
-              Votre code de déblocage réseau ou fichier de contournement vous est livré automatiquement sur votre tableau de bord.
+          <div className="space-y-2 md:pl-6">
+            <span className="text-xs font-mono-tabular font-semibold text-emerald-400">03.</span>
+            <h3 className="font-display text-sm font-semibold text-[#F4F5F7]">
+              Recevez votre accès ou code
+            </h3>
+            <p className="text-xs text-[#9CA3AF] leading-relaxed">
+              Votre code de déblocage réseau ou session logicielle est livré automatiquement dans
+              votre tableau de bord commandes.
             </p>
           </div>
         </div>
       </section>
 
-      {/* 6. CALL TO ACTION FOR TECHNICIANS & GUESTS */}
-      <section className="rounded-3xl bg-gradient-to-r from-emerald-950/50 via-slate-900 to-sky-950/50 border border-emerald-500/30 p-6 sm:p-8 flex flex-col sm:flex-row items-center justify-between gap-6">
-        <div className="space-y-2 text-center sm:text-left">
-          <span className="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-            Espace Ateliers & Dépanneurs GSM
-          </span>
-          <h3 className="text-lg sm:text-xl font-black text-slate-100">
+      {/* 6. PRO / TECHNICIAN CTA */}
+      <section className="bg-[#111318] border border-white/[0.1] rounded-2xl p-6 sm:p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
+        <div className="space-y-2 max-w-xl">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#E5B869]">
+            Espace Ateliers &amp; Dépanneurs GSM
+          </p>
+          <h3 className="font-display text-lg sm:text-xl font-bold text-[#F4F5F7]">
             {t('home.proCtaTitle')}
           </h3>
-          <p className="text-xs text-slate-300 max-w-xl">
+          <p className="text-xs sm:text-sm text-[#9CA3AF] leading-relaxed">
             {t('home.proCtaSubtitle')}
           </p>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="shrink-0">
           {!currentUser ? (
             <button
               onClick={() => onOpenAuth('register')}
-              className="px-5 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs shadow-lg shadow-emerald-500/25 transition-all"
+              className="px-5 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#090A0D] font-semibold text-xs sm:text-sm transition-colors cursor-pointer whitespace-nowrap"
             >
               {t('home.proCtaButton')}
             </button>
           ) : (
             <button
               onClick={() => onNavigateTab('client_services')}
-              className="px-5 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs shadow-lg shadow-emerald-500/25 transition-all"
+              className="px-5 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#090A0D] font-semibold text-xs sm:text-sm transition-colors cursor-pointer whitespace-nowrap"
             >
               {t('home.orderNow')}
             </button>
           )}
         </div>
       </section>
-
     </div>
   );
 };

@@ -290,15 +290,33 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
               >
                 {/* Top Badge */}
                 <div className="space-y-3">
+                  {tutorial.thumbnail_url && (tutorial.thumbnail_url.startsWith('/api/media/r2/') || tutorial.thumbnail_url.startsWith('http')) && (
+                    <div className="rounded-xl overflow-hidden border border-slate-800 bg-slate-950 h-32">
+                      <img
+                        src={tutorial.thumbnail_url}
+                        alt={tutorial.title}
+                        loading="lazy"
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                    </div>
+                  )}
+
                   <div className="flex items-center justify-between gap-2">
                     <span className="px-2.5 py-1 rounded-lg text-[10px] font-extrabold bg-amber-500/10 text-amber-400 border border-amber-500/20 flex items-center gap-1">
                       <IconComp className="w-3 h-3" />
                       {catInfo.label}
                     </span>
 
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-2 py-0.5 rounded-md bg-slate-800">
-                      {tutorial.difficulty}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {tutorial.media_type && (
+                        <span className="text-[9px] font-extrabold text-cyan-300 uppercase px-1.5 py-0.5 rounded bg-cyan-500/10 border border-cyan-500/20">
+                          {tutorial.media_type}
+                        </span>
+                      )}
+                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-2 py-0.5 rounded-md bg-slate-800">
+                        {tutorial.difficulty}
+                      </span>
+                    </div>
                   </div>
 
                   <h3 className="text-base font-bold text-slate-100 group-hover:text-amber-400 transition leading-snug line-clamp-2">

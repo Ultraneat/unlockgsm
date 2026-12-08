@@ -225,11 +225,25 @@ export const TutorialsView: React.FC<TutorialsViewProps> = ({
         tech_downloads: 'client_schematics',
         tech_assistant: 'client_support',
       };
-      if (!role && guide.targetTab === 'client_orders') {
+      const protectedForGuest = new Set([
+        'client_home',
+        'client_orders',
+        'client_imei',
+        'client_schematics',
+        'client_wallet',
+        'client_rewards',
+        'tech_overview',
+        'tech_imei',
+        'tech_orders',
+        'tech_downloads',
+        'tech_wallet',
+      ]);
+      const resolvedTab = clientMap[guide.targetTab] || guide.targetTab;
+      if (!role && (protectedForGuest.has(guide.targetTab) || protectedForGuest.has(resolvedTab))) {
         onOpenAuth('login');
         return;
       }
-      onNavigateTab(clientMap[guide.targetTab] || guide.targetTab);
+      onNavigateTab(resolvedTab);
       return;
     }
 

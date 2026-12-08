@@ -189,7 +189,7 @@ CREATE TABLE IF NOT EXISTS public.academy_tutorials (
     category TEXT NOT NULL,
     difficulty TEXT NOT NULL,
     pdf_url TEXT NOT NULL,
-    cloudinary_public_id TEXT,
+    r2_object_key TEXT,
     thumbnail_url TEXT,
     duration_minutes INT DEFAULT 20,
     file_size_mb NUMERIC(6, 2) DEFAULT 5.0,

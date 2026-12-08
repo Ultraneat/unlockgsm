@@ -203,9 +203,15 @@ export class CryptoPaymentService {
     imei?: string;
     promo_code?: string;
   }) {
+    const isLoggedOut = typeof window !== 'undefined' && localStorage.getItem('nextgen_logged_out') === 'true';
+    const storedUserId = typeof window !== 'undefined' ? localStorage.getItem('nextgen_user_id') : null;
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if ((storedUserId && !isLoggedOut) || payload.userId) {
+      headers['x-user-id'] = (storedUserId && !isLoggedOut) ? storedUserId : payload.userId;
+    }
     const res = await fetch('/api/crypto/verify-txhash', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(payload),
     });
     const data = await res.json();

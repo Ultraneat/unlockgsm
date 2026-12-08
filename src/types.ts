@@ -512,8 +512,10 @@ export interface AcademyTutorial {
   description: string;
   category: AcademyCategory;
   difficulty: AcademyDifficulty;
-  pdf_url: string; // Cloudinary or secure storage URL
-  cloudinary_public_id?: string;
+  pdf_url: string; // Cloudflare R2 storage URL
+  r2_object_key?: string;
+  media_type?: 'pdf' | 'image' | 'audio' | 'video' | 'word' | 'text' | 'other';
+  compression_ratio?: number;
   thumbnail_url?: string;
   duration_minutes: number;
   file_size_mb: number;

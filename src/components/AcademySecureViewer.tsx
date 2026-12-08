@@ -13,9 +13,38 @@ import {
   Sparkles,
   FileText,
   ShieldCheck,
-  RefreshCw
+  RefreshCw,
+  Video,
+  Volume2,
+  ExternalLink
 } from 'lucide-react';
 import { AcademyTutorial, UserProfile } from '../types';
+
+function detectRealR2MediaKind(
+  url?: string,
+  declaredType?: AcademyTutorial['media_type']
+): 'image' | 'video' | 'audio' | 'pdf' | 'document' | null {
+  if (!url) return null;
+  const trimmed = url.trim();
+  const isRemoteOrR2 =
+    trimmed.startsWith('/api/media/r2/') ||
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('https://');
+  if (!isRemoteOrR2) return null;
+
+  if (declaredType) {
+    if (declaredType === 'word' || declaredType === 'text' || declaredType === 'other') {
+      return 'document';
+    }
+    return declaredType;
+  }
+  const cleanPath = trimmed.split('?')[0].toLowerCase();
+  if (/\.(webp|jpg|jpeg|png|gif|avif|svg)$/.test(cleanPath)) return 'image';
+  if (/\.(mp4|webm|mov|mkv|avi)$/.test(cleanPath)) return 'video';
+  if (/\.(m4a|mp3|wav|ogg|aac|flac)$/.test(cleanPath)) return 'audio';
+  if (/\.pdf$/.test(cleanPath)) return 'pdf';
+  return 'document';
+}
 
 interface AcademySecureViewerProps {
   tutorial: AcademyTutorial;
@@ -341,10 +370,102 @@ export const AcademySecureViewer: React.FC<AcademySecureViewerProps> = ({
           </div>
         )}
 
-        {/* Encrypted HTML5 Canvas Sheet */}
-        <div className="relative shadow-2xl rounded-2xl overflow-hidden border border-slate-800 bg-slate-900">
-          <canvas ref={canvasRef} className="block cursor-default" />
-        </div>
+        {/* Real Cloudflare R2 Media Viewer or Encrypted HTML5 Canvas Fallback */}
+        {(() => {
+          const mediaKind = detectRealR2MediaKind(tutorial.pdf_url, tutorial.media_type);
+          if (!mediaKind) {
+            return (
+              <div className="relative shadow-2xl rounded-2xl overflow-hidden border border-slate-800 bg-slate-900">
+                <canvas ref={canvasRef} className="block cursor-default" />
+              </div>
+            );
+          }
+
+          return (
+            <div className="relative w-full max-w-5xl rounded-2xl overflow-hidden border border-slate-800 bg-slate-900 shadow-2xl">
+              {/* Subtle Anti-Piracy Watermark Banner */}
+              <div className="bg-slate-950/90 border-b border-slate-800 px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-amber-300/90 font-mono">
+                <span>CLOUDFLARE R2 STREAM • LICENCIÉ À : {currentUser.name.toUpperCase()} ({userIpAddress})</span>
+                {tutorial.compression_ratio !== undefined && tutorial.compression_ratio > 0 && (
+                  <span className="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                    Optimisé -{tutorial.compression_ratio}%
+                  </span>
+                )}
+              </div>
+
+              {mediaKind === 'image' && (
+                <div className="p-4 flex items-center justify-center bg-slate-950">
+                  <img
+                    src={tutorial.pdf_url}
+                    alt={tutorial.title}
+                    draggable={false}
+                    style={{ transform: `scale(${zoomLevel / 100})`, transformOrigin: 'center center' }}
+                    className="max-h-[75vh] w-auto rounded-xl object-contain transition-transform"
+                  />
+                </div>
+              )}
+
+              {mediaKind === 'video' && (
+                <div className="bg-black flex items-center justify-center">
+                  <video
+                    src={tutorial.pdf_url}
+                    controls
+                    controlsList="nodownload"
+                    disablePictureInPicture
+                    className="w-full max-h-[76vh] bg-black"
+                  />
+                </div>
+              )}
+
+              {mediaKind === 'audio' && (
+                <div className="p-10 bg-slate-950 flex flex-col items-center justify-center gap-4 text-center">
+                  <div className="w-20 h-20 rounded-3xl bg-amber-500/10 border border-amber-500/30 text-amber-400 flex items-center justify-center">
+                    <Volume2 className="w-10 h-10" />
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-extrabold text-white">{tutorial.title}</h3>
+                    <p className="text-xs text-slate-400 mt-1 max-w-md">{tutorial.description}</p>
+                  </div>
+                  <audio
+                    src={tutorial.pdf_url}
+                    controls
+                    controlsList="nodownload"
+                    className="w-full max-w-lg"
+                  />
+                </div>
+              )}
+
+              {mediaKind === 'pdf' && (
+                <iframe
+                  src={`${tutorial.pdf_url}#toolbar=0&navpanes=0`}
+                  title={tutorial.title}
+                  className="w-full h-[76vh] bg-slate-950 border-0"
+                />
+              )}
+
+              {mediaKind === 'document' && (
+                <div className="p-10 bg-slate-950 flex flex-col items-center justify-center gap-4 text-center">
+                  <div className="w-20 h-20 rounded-3xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-400 flex items-center justify-center">
+                    <FileText className="w-10 h-10" />
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-extrabold text-white">{tutorial.title}</h3>
+                    <p className="text-xs text-slate-400 mt-1 max-w-md">{tutorial.description}</p>
+                  </div>
+                  <a
+                    href={tutorial.pdf_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs flex items-center gap-2 shadow-lg shadow-amber-500/20"
+                  >
+                    <ExternalLink className="w-4 h-4" />
+                    <span>Ouvrir le Document Compressé (Word / Texte)</span>
+                  </a>
+                </div>
+              )}
+            </div>
+          );
+        })()}
       </div>
 
       {/* Bottom Pagination Bar */}
@@ -354,30 +475,32 @@ export const AcademySecureViewer: React.FC<AcademySecureViewerProps> = ({
           <span>Filigrane Réseau : <strong className="text-slate-200">{currentUser.name}</strong> ({userIpAddress})</span>
         </div>
 
-        {/* Page Nav */}
-        <div className="flex items-center gap-3">
-          <button
-            disabled={currentPage <= 1}
-            onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-            className="p-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-30 disabled:hover:bg-slate-800 text-slate-200 rounded-xl transition flex items-center gap-1 text-xs font-bold"
-          >
-            <ChevronLeft className="w-4 h-4" />
-            <span className="hidden sm:inline">Précédent</span>
-          </button>
+        {/* Page Nav (canvas fallback mode) */}
+        {!detectRealR2MediaKind(tutorial.pdf_url, tutorial.media_type) && (
+          <div className="flex items-center gap-3">
+            <button
+              disabled={currentPage <= 1}
+              onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+              className="p-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-30 disabled:hover:bg-slate-800 text-slate-200 rounded-xl transition flex items-center gap-1 text-xs font-bold"
+            >
+              <ChevronLeft className="w-4 h-4" />
+              <span className="hidden sm:inline">Précédent</span>
+            </button>
 
-          <span className="text-xs font-bold text-slate-300 font-mono bg-slate-950 px-3 py-1.5 rounded-lg border border-slate-800">
-            Page {currentPage} / {totalPages}
-          </span>
+            <span className="text-xs font-bold text-slate-300 font-mono bg-slate-950 px-3 py-1.5 rounded-lg border border-slate-800">
+              Page {currentPage} / {totalPages}
+            </span>
 
-          <button
-            disabled={currentPage >= totalPages}
-            onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
-            className="p-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-30 disabled:hover:bg-slate-800 text-slate-200 rounded-xl transition flex items-center gap-1 text-xs font-bold"
-          >
-            <span className="hidden sm:inline">Suivant</span>
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        </div>
+            <button
+              disabled={currentPage >= totalPages}
+              onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+              className="p-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-30 disabled:hover:bg-slate-800 text-slate-200 rounded-xl transition flex items-center gap-1 text-xs font-bold"
+            >
+              <span className="hidden sm:inline">Suivant</span>
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

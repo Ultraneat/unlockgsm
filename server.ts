@@ -3,8 +3,17 @@ import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
+import multer from 'multer';
 import { GoogleGenAI } from '@google/genai';
 import { createServer as createViteServer } from 'vite';
+import {
+  getCloudflareR2Status,
+  testCloudflareR2Connection,
+  uploadCompressedMediaToR2,
+  streamR2Object,
+  deleteR2Object,
+  extractReadableTextFromDocument,
+} from './server/cloudflareStorage.ts';
 import {
   runAutonomousChatbot,
   analyzeAdminReplyForKnowledge,
@@ -93,7 +102,7 @@ import { diagnoseIMEI, validateLuhnIMEI } from './src/services/imeiDatabase.ts';
 
 dotenv.config();
 
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 
 // SUPABASE INITIALIZATION
 const SUPABASE_URL = process.env.SUPABASE_URL || 'https://mpvmggkhhqdrodfjucom.supabase.co';
@@ -141,15 +150,14 @@ async function checkSupabaseStatus() {
 
   for (const table of tables) {
     try {
-      const { data, count, error } = await supabaseAdmin
+      const { count, error } = await supabaseAdmin
         .from(table)
-        .select('*', { count: 'exact' })
-        .limit(1);
+        .select('*', { count: 'exact', head: true });
       if (error) {
         status[table] = { exists: false, count: 0, error: error.message };
         allReady = false;
       } else {
-        status[table] = { exists: true, count: typeof count === 'number' ? count : ((data as any)?.length || 0) };
+        status[table] = { exists: true, count: typeof count === 'number' ? count : 0 };
       }
     } catch (err: any) {
       status[table] = { exists: false, count: 0, error: err.message };
@@ -657,12 +665,9 @@ function getAuthUser(req: express.Request): UserProfile | null {
   const reqUserId = (req.headers['x-user-id'] as string) || (req.query.user_id as string);
   if (reqUserId) {
     const matched = platformUsers.find(u => u.id === reqUserId);
-    if (matched) return ensureUserReferralFields(matched);
-  }
-  if (currentUser) {
-    const canonical = platformUsers.find(u => u.id === currentUser!.id);
-    if (canonical) return ensureUserReferralFields(canonical);
-    return ensureUserReferralFields(currentUser);
+    if (matched && matched.status !== 'SUSPENDED') {
+      return ensureUserReferralFields(matched);
+    }
   }
   return null;
 }
@@ -843,6 +848,14 @@ function mapSchematicCategoryToLegacyDb(cat: string): string {
   }
 }
 
+function sanitizeMediaUrlForDb(url: string | undefined | null, fallback = ''): string {
+  const val = (url || '').trim();
+  if (!val) return fallback;
+  // Never store heavy Base64 data URIs inside Supabase (keeps egress near zero)
+  if (val.startsWith('data:') && val.length > 256) return fallback;
+  return val;
+}
+
 async function persistSchematicToSupabase(sch: GsmSchematic) {
   try {
     const baseRow = {
@@ -852,8 +865,8 @@ async function persistSchematicToSupabase(sch: GsmSchematic) {
       title: sch.title,
       category: sch.category || 'EDL_TESTPOINT',
       description: sch.description || '',
-      preview_image_url: sch.preview_image_url || 'https://images.unsplash.com/photo-1591488320449-011701bb6704?auto=format&fit=crop&w=800&q=80',
-      schematic_pdf_url: sch.schematic_pdf_url || sch.file_url || '',
+      preview_image_url: sanitizeMediaUrlForDb(sch.preview_image_url, 'https://images.unsplash.com/photo-1591488320449-011701bb6704?auto=format&fit=crop&w=800&q=80'),
+      schematic_pdf_url: sanitizeMediaUrlForDb(sch.schematic_pdf_url || sch.file_url, ''),
       soc_chipset: sch.chipset || '',
       file_size_mb: parseFloat(String(sch.file_size)) || 2.5,
       is_vip_only: false,
@@ -1355,8 +1368,8 @@ async function persistRentalsStateToSupabase() {
       content: JSON.stringify({
         rentalOffers,
         rentalMasterSlots,
-        rentalSessions: rentalSessions.slice(0, 200),
-        rentalAuditLogs: rentalAuditLogs.slice(0, 200),
+        rentalSessions: rentalSessions.slice(0, 60),
+        rentalAuditLogs: rentalAuditLogs.slice(0, 30),
       }),
       tags: ['system', 'config', 'rentals'],
       verified: true,
@@ -2712,13 +2725,125 @@ function analyzeIMEI(imei: string): ImeiCheckResult {
 
 async function startServer() {
   const app = express();
-  app.use(express.json());
+  app.use(express.json({ limit: '4mb' }));
+
+  const uploadMiddleware = multer({
+    storage: multer.memoryStorage(),
+    limits: {
+      fileSize: 150 * 1024 * 1024, // 150 MB max raw upload prior to auto-compression
+    },
+  });
 
   // API ROUTES
 
   // Health check & Public Live Catalog/Order Stats
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok', server: 'NextGenUnlockGSM Core API', uptime: process.uptime() });
+  });
+
+  // CLOUDFLARE R2 STORAGE & AUTO-COMPRESSION ROUTES
+  app.get('/api/storage/status', (req, res) => {
+    const user = getAuthUser(req);
+    if (!user) {
+      return res.status(401).json({ error: 'Authentification requise.' });
+    }
+    const status = getCloudflareR2Status();
+    if (user.role !== 'admin' && user.role !== 'manager') {
+      return res.json({
+        configured: status.configured,
+        hasPublicUrl: status.hasPublicUrl,
+        supportedFormats: status.supportedFormats,
+      });
+    }
+    return res.json(status);
+  });
+
+  app.post('/api/admin/storage/test', async (req, res) => {
+    const user = getAuthUser(req);
+    if (!user || (user.role !== 'admin' && user.role !== 'manager')) {
+      return res.status(403).json({ error: 'Accès réservé à l\'administration.' });
+    }
+    try {
+      const result = await testCloudflareR2Connection();
+      return res.json(result);
+    } catch (err: any) {
+      return res.status(503).json({
+        ok: false,
+        error: err?.message || 'Impossible de joindre le bucket Cloudflare R2.',
+      });
+    }
+  });
+
+  app.post('/api/media/upload', uploadMiddleware.single('file'), async (req, res) => {
+    const user = getAuthUser(req);
+    if (!user) {
+      return res.status(401).json({ error: 'Veuillez vous connecter pour téléverser un fichier.' });
+    }
+
+    const folder = String(req.body?.folder || 'general_media');
+    const isAdminFolder = ['academy_tutorials', 'academy_media', 'academy_thumbnails', 'schematics', 'knowledge_docs'].includes(folder);
+    if (isAdminFolder && user.role !== 'admin' && user.role !== 'manager') {
+      return res.status(403).json({ error: 'Seuls les administrateurs peuvent publier dans ce dossier.' });
+    }
+
+    if (!req.file || !req.file.buffer) {
+      return res.status(400).json({ error: 'Aucun fichier reçu.' });
+    }
+
+    try {
+      const originalClientBytes = Number(req.body?.originalBytes) || req.file.size;
+      const result = await uploadCompressedMediaToR2({
+        buffer: req.file.buffer,
+        originalFilename: req.file.originalname || 'fichier',
+        mimeType: req.file.mimetype || 'application/octet-stream',
+        folder,
+      });
+
+      const finalSavingsPercent = originalClientBytes > result.compressedBytes
+        ? Math.round(((originalClientBytes - result.compressedBytes) / originalClientBytes) * 100)
+        : result.savingsPercent;
+
+      return res.json({
+        ...result,
+        originalBytes: originalClientBytes,
+        savingsPercent: finalSavingsPercent,
+      });
+    } catch (err: any) {
+      const msg = err?.message || 'Erreur lors de l\'envoi vers Cloudflare R2.';
+      const statusCode = msg.includes('R2_NOT_CONFIGURED') ? 503 : 500;
+      return res.status(statusCode).json({ error: msg });
+    }
+  });
+
+  app.get('/api/media/r2/*', async (req, res) => {
+    try {
+      const rawKey = String((req.params as any)[0] || '');
+      const decodedKey = decodeURIComponent(rawKey);
+      if (!decodedKey || decodedKey.includes('..')) {
+        return res.status(400).send('Clé média invalide');
+      }
+      const obj = await streamR2Object(decodedKey);
+      if (obj.contentType) res.setHeader('Content-Type', obj.contentType);
+      if (obj.contentEncoding) res.setHeader('Content-Encoding', obj.contentEncoding);
+      if (obj.contentLength) res.setHeader('Content-Length', String(obj.contentLength));
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      if (obj.contentType && (obj.contentType.includes('svg') || obj.contentType.includes('html'))) {
+        const safeName = path.basename(decodedKey).replace(/[^a-zA-Z0-9._-]/g, '_');
+        res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
+      }
+      res.setHeader('Cache-Control', obj.cacheControl || 'public, max-age=31536000, immutable');
+
+      if (obj.body && typeof obj.body.pipe === 'function') {
+        obj.body.pipe(res);
+      } else if (obj.body && typeof obj.body.transformToByteArray === 'function') {
+        const bytes = await obj.body.transformToByteArray();
+        res.send(Buffer.from(bytes));
+      } else {
+        res.status(404).send('Média introuvable');
+      }
+    } catch (err: any) {
+      res.status(404).send('Objet Cloudflare R2 introuvable ou non configuré');
+    }
   });
 
   app.get('/api/public/stats', (_req, res) => {
@@ -2829,22 +2954,27 @@ async function startServer() {
       // 8. Academy plans, tutorials & subscriptions
       await persistAcademyPlansToSupabase();
       for (const tut of platformAcademyTutorials) {
-        await safeSupabaseUpsert('academy_tutorials', {
+        const tutRow: Record<string, any> = {
           id: tut.id,
           title: tut.title,
           description: tut.description || '',
           category: tut.category,
           difficulty: tut.difficulty,
-          pdf_url: tut.pdf_url,
-          cloudinary_public_id: tut.cloudinary_public_id || null,
-          thumbnail_url: tut.thumbnail_url || null,
+          pdf_url: sanitizeMediaUrlForDb(tut.pdf_url, ''),
+          r2_object_key: tut.r2_object_key || null,
+          thumbnail_url: sanitizeMediaUrlForDb(tut.thumbnail_url, '') || null,
           duration_minutes: Number(tut.duration_minutes || 20),
           file_size_mb: Number(tut.file_size_mb || 5.0),
           views_count: Number(tut.views_count || 0),
           author_name: tut.author_name || 'NextGen GSM Academy',
           created_at: tut.created_at || new Date().toISOString(),
           updated_at: new Date().toISOString(),
-        }, 'id');
+        };
+        const { error: tutErr } = await supabaseAdmin.from('academy_tutorials').upsert(tutRow, { onConflict: 'id' });
+        if (tutErr && (tutErr.message?.includes('r2_object_key') || (tutErr as any).code === '42703' || (tutErr as any).code === 'PGRST204')) {
+          delete tutRow.r2_object_key;
+          await supabaseAdmin.from('academy_tutorials').upsert(tutRow, { onConflict: 'id' });
+        }
       }
       for (const sub of platformAcademySubscriptions) {
         await safeSupabaseUpsert('academy_subscriptions', sub, 'id');
@@ -3224,20 +3354,22 @@ async function startServer() {
     });
   });
 
-  // Switch role (client, technician, manager, admin)
+  // Switch role (client, technician, manager, admin) — requires authenticated session
   app.post('/api/user/switch-role', (req, res) => {
+    const caller = getAuthUser(req);
+    if (!caller) {
+      return res.status(401).json({ error: 'Authentification requise.' });
+    }
     const { role } = req.body;
     if (role === 'client' || role === 'technician' || role === 'manager' || role === 'admin') {
       const match = platformUsers.find(u => u.role === role);
       if (match) {
         currentUser = { ...match };
-      } else {
-        if (!currentUser) {
-          currentUser = { ...platformUsers[0] };
-        }
-        currentUser.role = role;
-        currentUser.permissions = { ...DEFAULT_ROLE_PERMISSIONS[role as UserRole] };
+        return res.json(currentUser);
       }
+      caller.role = role;
+      caller.permissions = { ...DEFAULT_ROLE_PERMISSIONS[role as UserRole] };
+      currentUser = { ...caller };
       return res.json(currentUser);
     }
     res.status(400).json({ error: 'Rôle invalide' });
@@ -3245,7 +3377,7 @@ async function startServer() {
 
   // Update profile
   app.post('/api/user/profile', async (req, res) => {
-    const user = getAuthUser(req) || currentUser;
+    const user = getAuthUser(req);
     if (!user) {
       return res.status(401).json({ error: 'Authentification requise.' });
     }
@@ -3922,13 +4054,28 @@ async function startServer() {
     });
   });
 
-  // TECHNICIAN: Firmware, EDL schematics & Drivers downloads
-  app.get('/api/technician/tools', (_req, res) => {
+  // TECHNICIAN: Firmware, EDL schematics & Drivers downloads (Protected: authenticated non-client only)
+  app.get('/api/technician/tools', (req, res) => {
+    const user = getAuthUser(req);
+    if (!user) {
+      return res.status(401).json({ error: 'Veuillez vous connecter pour accéder aux outils atelier.' });
+    }
+    if (user.role === 'client') {
+      return res.status(403).json({ error: 'Accès réservé aux techniciens PRO, responsables et administrateurs.' });
+    }
     res.json(TECHNICIAN_TOOLS);
   });
 
-  // SCHEMATICS & EDL HARDWARE LIBRARY
+  // SCHEMATICS & EDL HARDWARE LIBRARY (Protected: authenticated non-client only)
   app.get('/api/technician/schematics', (req, res) => {
+    const user = getAuthUser(req);
+    if (!user) {
+      return res.status(401).json({ error: 'Veuillez vous connecter pour accéder à la schémathèque et aux TestPoints EDL.' });
+    }
+    if (user.role === 'client') {
+      return res.status(403).json({ error: 'Accès réservé aux techniciens PRO, responsables et administrateurs.' });
+    }
+
     const { brand, category, search, chipset_type } = req.query;
     let results = [...schematicsDatabase];
 
@@ -3962,6 +4109,13 @@ async function startServer() {
 
   // Single Schematic detail
   app.get('/api/technician/schematics/:id', (req, res) => {
+    const user = getAuthUser(req);
+    if (!user) {
+      return res.status(401).json({ error: 'Veuillez vous connecter pour consulter ce schéma.' });
+    }
+    if (user.role === 'client') {
+      return res.status(403).json({ error: 'Accès réservé aux techniciens PRO, responsables et administrateurs.' });
+    }
     const item = schematicsDatabase.find(s => s.id === req.params.id);
     if (!item) return res.status(404).json({ error: 'Ressource ou schéma introuvable' });
     res.json(item);
@@ -4029,11 +4183,18 @@ async function startServer() {
     await persistProfileToSupabase(user);
     await persistSchematicToSupabase(item);
 
+    const hasR2Document = Boolean(
+      item.schematic_pdf_url &&
+      (item.schematic_pdf_url.startsWith('/api/media/r2/') || item.schematic_pdf_url.startsWith('http://') || item.schematic_pdf_url.startsWith('https://'))
+    );
+    const r2ExtMatch = hasR2Document ? item.schematic_pdf_url!.split('?')[0].match(/\.([a-z0-9]{2,6})$/i) : null;
+    const downloadExt = r2ExtMatch ? r2ExtMatch[1] : 'txt';
+
     res.json({
       success: true,
       downloads_count: item.downloads_count,
-      download_url: `/api/technician/schematics/${item.id}/file`,
-      filename: `${item.brand}_${item.model_code || item.id}_${item.category}.zip`.replace(/[\s\/]/g, '_'),
+      download_url: hasR2Document ? item.schematic_pdf_url! : `/api/technician/schematics/${item.id}/file`,
+      filename: `${item.brand}_${item.model_code || item.id}_${item.category}.${downloadExt}`.replace(/[\s\/]/g, '_'),
       charged: isCharged,
       charged_amount: downloadPrice,
       wallet_balance: user.wallet_balance,
@@ -4046,6 +4207,13 @@ async function startServer() {
 
   // Real download stream / package generator
   app.get('/api/technician/schematics/:id/file', (req, res) => {
+    const user = getAuthUser(req);
+    if (!user) {
+      return res.status(401).send('Authentification requise.');
+    }
+    if (user.role === 'client') {
+      return res.status(403).send('Accès réservé aux techniciens PRO et administrateurs.');
+    }
     const item = schematicsDatabase.find(s => s.id === req.params.id);
     if (!item) return res.status(404).send('Fichier introuvable');
 
@@ -4092,10 +4260,21 @@ Support d'urgence WhatsApp & Supervision : ${platformSettings.supportPhone}
 
   // ADMIN: Create new schematic item
   app.post('/api/admin/schematics', async (req, res) => {
+    const user = getAuthUser(req);
+    if (!user || (user.role !== 'admin' && user.role !== 'manager')) {
+      return res.status(403).json({ error: 'Accès réservé à l\'administration.' });
+    }
+
     const data = req.body;
     if (!data.model_name || !data.brand) {
       return res.status(400).json({ error: 'La marque et le nom du modèle sont requis.' });
     }
+
+    const sanitizedPreview = sanitizeMediaUrlForDb(
+      data.preview_image_url,
+      'https://images.unsplash.com/photo-1591488320449-011701bb6704?auto=format&fit=crop&w=800&q=80'
+    );
+    const sanitizedDocUrl = sanitizeMediaUrlForDb(data.schematic_pdf_url || data.file_url, '');
 
     const newItem: GsmSchematic = {
       id: `sch_${Date.now()}`,
@@ -4108,13 +4287,13 @@ Support d'urgence WhatsApp & Supervision : ${platformSettings.supportPhone}
       category: data.category || 'EDL_TESTPOINT',
       title: data.title || `Schéma ${data.brand} ${data.model_name}`,
       description: data.description || '',
-      file_url: data.file_url || '#',
+      file_url: sanitizedDocUrl || '#',
       file_size: data.file_size || '10 MB',
       version: data.version || '2026.1',
       edl_instructions: data.edl_instructions || '',
       testpoints: data.testpoints || [],
-      preview_image_url: data.preview_image_url || 'https://images.unsplash.com/photo-1591488320449-011701bb6704?auto=format&fit=crop&w=800&q=80',
-      schematic_pdf_url: data.schematic_pdf_url || '',
+      preview_image_url: sanitizedPreview,
+      schematic_pdf_url: sanitizedDocUrl,
       is_verified: true,
       downloads_count: 0,
       created_at: new Date().toISOString(),
@@ -4132,13 +4311,29 @@ Support d'urgence WhatsApp & Supervision : ${platformSettings.supportPhone}
 
   // ADMIN: Update schematic item
   app.put('/api/admin/schematics/:id', async (req, res) => {
+    const user = getAuthUser(req);
+    if (!user || (user.role !== 'admin' && user.role !== 'manager')) {
+      return res.status(403).json({ error: 'Accès réservé à l\'administration.' });
+    }
+
     const { id } = req.params;
     const index = schematicsDatabase.findIndex(s => s.id === id);
     if (index === -1) return res.status(404).json({ error: 'Schéma introuvable' });
 
+    const incoming = { ...req.body };
+    if (incoming.preview_image_url !== undefined) {
+      incoming.preview_image_url = sanitizeMediaUrlForDb(incoming.preview_image_url, schematicsDatabase[index].preview_image_url);
+    }
+    if (incoming.schematic_pdf_url !== undefined) {
+      incoming.schematic_pdf_url = sanitizeMediaUrlForDb(incoming.schematic_pdf_url, '');
+    }
+    if (incoming.file_url !== undefined) {
+      incoming.file_url = sanitizeMediaUrlForDb(incoming.file_url, '#');
+    }
+
     schematicsDatabase[index] = {
       ...schematicsDatabase[index],
-      ...req.body,
+      ...incoming,
       id,
     };
     await persistSchematicToSupabase(schematicsDatabase[index]);
@@ -4152,6 +4347,11 @@ Support d'urgence WhatsApp & Supervision : ${platformSettings.supportPhone}
 
   // ADMIN: Delete schematic item
   app.delete('/api/admin/schematics/:id', async (req, res) => {
+    const user = getAuthUser(req);
+    if (!user || (user.role !== 'admin' && user.role !== 'manager')) {
+      return res.status(403).json({ error: 'Accès réservé à l\'administration.' });
+    }
+
     const { id } = req.params;
     const index = schematicsDatabase.findIndex(s => s.id === id);
     if (index === -1) return res.status(404).json({ error: 'Schéma introuvable' });
@@ -4203,8 +4403,13 @@ Support d'urgence WhatsApp & Supervision : ${platformSettings.supportPhone}
     res.json(enrichedList);
   });
 
-  // Advanced Multi-Brand IMEI Diagnostic Check
+  // Advanced Multi-Brand IMEI Diagnostic Check (Authenticated Users Only)
   app.post('/api/imei/check', async (req, res) => {
+    const user = getAuthUser(req);
+    if (!user) {
+      return res.status(401).json({ error: 'Veuillez vous connecter pour utiliser le diagnostic IMEI.' });
+    }
+
     const { imei } = req.body;
     if (!imei || typeof imei !== 'string') {
       return res.status(400).json({ error: 'Le numéro IMEI ou numéro de série est requis.' });
@@ -4355,10 +4560,12 @@ Date Audit      : ${dateStr}`;
     });
   });
 
-  // Get orders (Filtered per user for clients/technicians, all orders for admins/managers)
+  // Get orders (Authenticated users only; filtered per user or full for staff)
   app.get('/api/orders', (req, res) => {
     const user = getAuthUser(req);
-    if (!user) return res.json([]);
+    if (!user) {
+      return res.status(401).json({ error: 'Veuillez vous connecter pour accéder à vos commandes.' });
+    }
     if (user.role === 'admin' || user.role === 'manager') {
       return res.json(orders);
     }
@@ -4384,7 +4591,7 @@ Date Audit      : ${dateStr}`;
     }
 
     // Dynamic Price Calculation (Retail vs Pro / Technician Wholesale Discount)
-    const activeUser = getAuthUser(req) || currentUser;
+    const activeUser = getAuthUser(req);
     if (!activeUser) {
       return res.status(401).json({ error: 'Veuillez vous connecter pour passer commande.' });
     }
@@ -4850,19 +5057,7 @@ Date Audit      : ${dateStr}`;
 
   // Place order async wrapper check
   app.post('/api/feexpay/v2/requesttopay', async (req, res) => {
-    let user = getAuthUser(req) || currentUser;
-    if (!user && req.body?.userId) {
-      user = platformUsers.find(u => u.id === req.body.userId) || null;
-    }
-    if (!user && req.body?.email) {
-      user = platformUsers.find(u => u.email?.toLowerCase() === String(req.body.email).toLowerCase()) || null;
-    }
-    if (!user) {
-      const defaultUser = platformUsers.find(u => u.role === 'admin') || platformUsers[0];
-      if (defaultUser) {
-        user = defaultUser;
-      }
-    }
+    const user = getAuthUser(req);
     if (!user) {
       return res.status(401).json({ error: 'Veuillez vous connecter pour initier un paiement Feexpay.' });
     }
@@ -5055,7 +5250,10 @@ Date Audit      : ${dateStr}`;
   // FEEXPAY v2: Check Status of Transaction
   app.get('/api/feexpay/v2/status/:reference', async (req, res) => {
     const { reference } = req.params;
-    const user = getAuthUser(req) || currentUser;
+    const user = getAuthUser(req);
+    if (!user) {
+      return res.status(401).json({ error: 'Veuillez vous connecter pour vérifier une transaction Feexpay.' });
+    }
 
     let txn = feexpayTransactionsStore.get(reference);
     if (!txn) {
@@ -5068,6 +5266,9 @@ Date Audit      : ${dateStr}`;
     }
     if (!txn) {
       return res.status(404).json({ error: 'Transaction introuvable.' });
+    }
+    if (txn.user_id !== user.id && user.role !== 'admin' && user.role !== 'manager') {
+      return res.status(403).json({ error: 'Accès non autorisé à cette transaction.' });
     }
 
     const feexpayApiKey = (
@@ -5292,7 +5493,7 @@ Date Audit      : ${dateStr}`;
 
   // POST: Create Crypto Payment Intent
   app.post('/api/crypto/create-intent', (req, res) => {
-    const user = getAuthUser(req) || currentUser;
+    const user = getAuthUser(req);
     if (!user) {
       return res.status(401).json({ error: 'Veuillez vous connecter pour initier un paiement Crypto.' });
     }
@@ -5355,7 +5556,7 @@ Date Audit      : ${dateStr}`;
 
   // POST: Verify TxHash / Confirm Blockchain Payment
   app.post('/api/crypto/verify-txhash', async (req, res) => {
-    const user = getAuthUser(req) || currentUser;
+    const user = getAuthUser(req);
     if (!user) {
       return res.status(401).json({ error: 'Veuillez vous connecter pour vérifier une transaction Crypto.' });
     }
@@ -5484,10 +5685,12 @@ Date Audit      : ${dateStr}`;
     });
   });
 
-  // Get transactions (Filtered per user for clients/technicians, all transactions for admins/managers)
+  // Get transactions (Authenticated users only)
   app.get('/api/transactions', (req, res) => {
     const user = getAuthUser(req);
-    if (!user) return res.json([]);
+    if (!user) {
+      return res.status(401).json({ error: 'Authentification requise.' });
+    }
     if (user.role === 'admin' || user.role === 'manager') {
       return res.json(transactions);
     }
@@ -5847,32 +6050,73 @@ Date Audit      : ${dateStr}`;
     });
   });
 
-  // Admin Ingest File (PDF, DOCX, XLSX, CSV, TXT, MD, etc.)
-  app.post('/api/admin/ingest-file', async (req, res) => {
+  // Admin Ingest File (PDF, DOCX, DOC, XLSX, CSV, TXT, MD + Cloudflare R2 compressed archival)
+  app.post('/api/admin/ingest-file', uploadMiddleware.single('file'), async (req, res) => {
+    const user = getAuthUser(req);
+    if (!user || (user.role !== 'admin' && user.role !== 'manager')) {
+      return res.status(403).json({ error: 'Accès réservé à l\'administration.' });
+    }
+
     try {
-      const { fileName, fileType, content, category = 'DOCUMENT_TECHNIQUE', tags = [] } = req.body;
-      if (!content || !fileName) {
-        return res.status(400).json({ error: 'Le nom du fichier et son contenu sont requis.' });
+      let fileName = req.file?.originalname || req.body?.fileName || '';
+      let fileType = req.file?.mimetype || req.body?.fileType || 'application/octet-stream';
+      const category = req.body?.category || 'DOCUMENT_TECHNIQUE';
+      let tags: string[] = [];
+      if (Array.isArray(req.body?.tags)) {
+        tags = req.body.tags;
+      } else if (typeof req.body?.tags === 'string') {
+        tags = req.body.tags.split(',').map((t: string) => t.trim()).filter(Boolean);
       }
 
+      let rawBuffer: Buffer | null = null;
       let extractedText = '';
-      if (content.startsWith('data:')) {
-        // Base64 data URL
-        const base64Data = content.split(',')[1] || '';
-        const buffer = Buffer.from(base64Data, 'base64');
-        extractedText = buffer.toString('utf-8');
+
+      if (req.file && req.file.buffer) {
+        rawBuffer = req.file.buffer;
+        extractedText = await extractReadableTextFromDocument(rawBuffer, fileName, fileType);
+      } else if (req.body?.content && fileName) {
+        const content = String(req.body.content);
+        if (content.startsWith('data:')) {
+          const base64Data = content.split(',')[1] || '';
+          rawBuffer = Buffer.from(base64Data, 'base64');
+          extractedText = await extractReadableTextFromDocument(rawBuffer, fileName, fileType);
+        } else {
+          rawBuffer = Buffer.from(content, 'utf8');
+          extractedText = content.replace(/\s+/g, ' ').trim();
+        }
       } else {
-        extractedText = content;
+        return res.status(400).json({ error: 'Le fichier ou son contenu est requis.' });
       }
 
-      // Clean binary noise if any (for PDF or docx raw streams)
+      // Archive original document (compressed) to Cloudflare R2 if configured — NEVER store binary/base64 in Supabase
+      let r2Upload: { url: string; key: string; originalBytes: number; compressedBytes: number; savingsPercent: number } | null = null;
+      if (rawBuffer && getCloudflareR2Status().configured) {
+        try {
+          const uploaded = await uploadCompressedMediaToR2({
+            buffer: rawBuffer,
+            originalFilename: fileName,
+            mimeType: fileType,
+            folder: 'knowledge_docs',
+          });
+          r2Upload = {
+            url: uploaded.url,
+            key: uploaded.key,
+            originalBytes: uploaded.originalBytes,
+            compressedBytes: uploaded.compressedBytes,
+            savingsPercent: uploaded.savingsPercent,
+          };
+        } catch (r2Err: any) {
+          console.warn('[Ingest File -> R2 Archive skipped]:', r2Err?.message);
+        }
+      }
+
       extractedText = extractedText.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F]/g, ' ').replace(/\s+/g, ' ').trim();
 
       if (!extractedText || extractedText.length < 10) {
         return res.status(400).json({ error: 'Impossible d\'extraire du texte lisible de ce fichier.' });
       }
 
-      // Chunk into manageable articles of ~800-1200 characters
+      // Chunk into lightweight plain-text semantic segments (~1000 chars)
       const chunkSize = 1000;
       const chunks: string[] = [];
       for (let i = 0; i < extractedText.length; i += chunkSize) {
@@ -5894,7 +6138,7 @@ Date Audit      : ${dateStr}`;
           created_at: new Date().toISOString(),
           verified: true,
           source_type: 'FILE_UPLOAD',
-          source_name: fileName,
+          source_name: r2Upload ? `${fileName} (${r2Upload.url})` : fileName,
           hit_count: 0,
         };
         knowledgeBase.unshift(art);
@@ -5906,8 +6150,11 @@ Date Audit      : ${dateStr}`;
 
       res.json({
         success: true,
-        message: `Fichier "${fileName}" ingéré avec succès ! ${chunks.length} segments de connaissances créés et synchronisés avec Supabase.`,
+        message: r2Upload
+          ? `Fichier "${fileName}" compressé (-${r2Upload.savingsPercent}%), archivé sur Cloudflare R2 et découpé en ${chunks.length} segments texte dans Supabase.`
+          : `Fichier "${fileName}" ingéré en ${chunks.length} segments texte dans Supabase.`,
         articlesAdded: chunks.length,
+        r2Upload,
         samples: addedArticles.slice(0, 3),
       });
     } catch (err: any) {
@@ -6164,17 +6411,20 @@ Date Audit      : ${dateStr}`;
   // PROMO CODES & VOUCHERS API (DISCOUNTS, WALLET VOUCHERS, DEPOSIT BOOSTS, MYSTERY BOXES)
   // =========================================================================
 
-  // GET: All Promo Codes (Public active codes or Admin full management list)
+  // GET: Promo Codes (Authenticated users only)
   app.get('/api/promo-codes', (req, res) => {
-    const user = getAuthUser(req) || currentUser;
-    const isStaff = user && (user.role === 'admin' || user.role === 'manager');
-    const returnAll = req.query.all === 'true' || isStaff;
+    const user = getAuthUser(req);
+    if (!user) {
+      return res.status(401).json({ error: 'Veuillez vous connecter pour accéder aux codes promo.' });
+    }
+    const isStaff = user.role === 'admin' || user.role === 'manager';
+    const returnAll = req.query.all === 'true' && isStaff;
 
-    if (returnAll) {
+    if (returnAll || isStaff) {
       return res.json(platformPromoCodes);
     }
 
-    // Public list: only active, enabled by admin, and non-exhausted codes
+    // Authenticated member list: only active, enabled by admin, and non-exhausted codes
     const now = new Date();
     const publicCodes = platformPromoCodes.filter(p => {
       if (!p.is_active) return false;
@@ -6189,8 +6439,8 @@ Date Audit      : ${dateStr}`;
 
   // POST: Create or Batch Generate Promo Codes
   app.post('/api/promo-codes', async (req, res) => {
-    const user = getAuthUser(req) || currentUser;
-    if (user && user.role !== 'admin' && user.role !== 'manager') {
+    const user = getAuthUser(req);
+    if (!user || (user.role !== 'admin' && user.role !== 'manager')) {
       return res.status(403).json({ error: 'Accès réservé aux administrateurs.' });
     }
 
@@ -6341,8 +6591,8 @@ Date Audit      : ${dateStr}`;
 
   // PUT: Update Promo Code
   app.put('/api/promo-codes/:id', async (req, res) => {
-    const user = getAuthUser(req) || currentUser;
-    if (user && user.role !== 'admin' && user.role !== 'manager') {
+    const user = getAuthUser(req);
+    if (!user || (user.role !== 'admin' && user.role !== 'manager')) {
       return res.status(403).json({ error: 'Accès réservé aux administrateurs.' });
     }
 
@@ -6399,8 +6649,8 @@ Date Audit      : ${dateStr}`;
 
   // DELETE: Remove Promo Code
   app.delete('/api/promo-codes/:id', async (req, res) => {
-    const user = getAuthUser(req) || currentUser;
-    if (user && user.role !== 'admin' && user.role !== 'manager') {
+    const user = getAuthUser(req);
+    if (!user || (user.role !== 'admin' && user.role !== 'manager')) {
       return res.status(403).json({ error: 'Accès réservé aux administrateurs.' });
     }
 
@@ -6418,9 +6668,16 @@ Date Audit      : ${dateStr}`;
     res.json({ success: true, message: 'Code promo supprimé avec succès.' });
   });
 
-  // POST: Validate Promo Code for Orders, Topups, or Wallet
+  // POST: Validate Promo Code for Orders, Topups, or Wallet (Authenticated users only)
   app.post('/api/promo-codes/validate', (req, res) => {
-    const user = getAuthUser(req) || currentUser;
+    const user = getAuthUser(req);
+    if (!user) {
+      return res.status(401).json({
+        valid: false,
+        error_code: 'AUTH_REQUIRED',
+        message: 'Veuillez vous connecter pour utiliser un code promotionnel.',
+      } as PromoValidationResult);
+    }
     const { 
       code, 
       context = 'ORDER', 
@@ -6647,7 +6904,7 @@ Date Audit      : ${dateStr}`;
 
   // POST: Redeem Wallet Voucher or Mystery Box Cash directly into Wallet Balance
   app.post('/api/promo-codes/redeem-voucher', async (req, res) => {
-    const user = getAuthUser(req) || currentUser;
+    const user = getAuthUser(req);
     if (!user) {
       return res.status(401).json({ error: 'Vous devez être connecté pour activer un bon cadeau.' });
     }
@@ -6768,9 +7025,13 @@ Date Audit      : ${dateStr}`;
     });
   });
 
-  // GET: Promo Redemptions History
+  // GET: Promo Redemptions History (Authenticated users only; strict own-record scoping)
   app.get('/api/promo-codes/redemptions', (req, res) => {
-    const user = getAuthUser(req) || currentUser;
+    const user = getAuthUser(req);
+    if (!user) {
+      return res.status(401).json({ error: 'Authentification requise.' });
+    }
+    const isStaff = user.role === 'admin' || user.role === 'manager';
     const { promo_id, user_id } = req.query;
 
     let filtered = [...platformPromoRedemptions];
@@ -6779,10 +7040,11 @@ Date Audit      : ${dateStr}`;
       filtered = filtered.filter(r => r.promo_code_id === promo_id);
     }
 
-    if (user_id && typeof user_id === 'string') {
-      filtered = filtered.filter(r => r.user_id === user_id);
-    } else if (user && user.role !== 'admin' && user.role !== 'manager') {
-      // Regular user only sees their own redemptions
+    if (isStaff) {
+      if (user_id && typeof user_id === 'string') {
+        filtered = filtered.filter(r => r.user_id === user_id);
+      }
+    } else {
       filtered = filtered.filter(r => r.user_id === user.id);
     }
 
@@ -7117,7 +7379,7 @@ Date Audit      : ${dateStr}`;
   });
 
   app.post('/api/academy/plans', async (req, res) => {
-    const user = getAuthUser(req) || currentUser;
+    const user = getAuthUser(req);
     if (!user || (user.role !== 'admin' && user.role !== 'manager')) {
       return res.status(403).json({ error: 'Accès réservé à l\'administration.' });
     }
@@ -7129,23 +7391,13 @@ Date Audit      : ${dateStr}`;
     res.json(platformAcademyPlans);
   });
 
-  app.get('/api/academy/tutorials', async (_req, res) => {
-    try {
-      const { data, error } = await supabaseAdmin
-        .from('academy_tutorials')
-        .select('*')
-        .order('created_at', { ascending: false });
-      if (!error && Array.isArray(data)) {
-        platformAcademyTutorials = data;
-      }
-    } catch (err: any) {
-      // fallback to memory
-    }
+  app.get('/api/academy/tutorials', (_req, res) => {
+    // Served directly from RAM cache hydrated at startup (zero Supabase egress on page views)
     res.json(platformAcademyTutorials);
   });
 
   app.post('/api/academy/tutorials', async (req, res) => {
-    const user = getAuthUser(req) || currentUser;
+    const user = getAuthUser(req);
     if (!user || (user.role !== 'admin' && user.role !== 'manager')) {
       return res.status(403).json({ error: 'Accès réservé à l\'administration.' });
     }
@@ -7153,6 +7405,12 @@ Date Audit      : ${dateStr}`;
     const { tutorial, overwriteExisting } = req.body;
     if (!tutorial || !tutorial.title) {
       return res.status(400).json({ error: 'Le titre du cours est obligatoire.' });
+    }
+
+    const sanitizedPdfUrl = sanitizeMediaUrlForDb(tutorial.pdf_url, '');
+    const sanitizedThumbUrl = sanitizeMediaUrlForDb(tutorial.thumbnail_url, '');
+    if (tutorial.pdf_url && String(tutorial.pdf_url).startsWith('data:')) {
+      return res.status(400).json({ error: 'Stockage Base64 interdit : le fichier doit être envoyé vers Cloudflare R2.' });
     }
 
     const cleanTitle = tutorial.title.trim().toLowerCase();
@@ -7173,63 +7431,86 @@ Date Audit      : ${dateStr}`;
     const nowIso = new Date().toISOString();
 
     if (existingIndex !== -1 && overwriteExisting) {
-      // Overwrite existing
       savedTutorial = {
         ...platformAcademyTutorials[existingIndex],
         ...tutorial,
+        pdf_url: sanitizedPdfUrl || platformAcademyTutorials[existingIndex].pdf_url,
+        thumbnail_url: sanitizedThumbUrl || platformAcademyTutorials[existingIndex].thumbnail_url,
+        r2_object_key: tutorial.r2_object_key || platformAcademyTutorials[existingIndex].r2_object_key || '',
         title: tutorial.title.trim(),
         updated_at: nowIso
       } as AcademyTutorial;
       platformAcademyTutorials[existingIndex] = savedTutorial;
-      await safeSupabaseUpdate('academy_tutorials', 'id', savedTutorial.id, savedTutorial);
+      const updateRow: Record<string, any> = { ...savedTutorial };
+      delete updateRow.media_type;
+      delete updateRow.compression_ratio;
+      const { error: upErr } = await supabaseAdmin.from('academy_tutorials').update(updateRow).eq('id', savedTutorial.id);
+      if (upErr && (upErr.message?.includes('r2_object_key') || (upErr as any).code === '42703' || (upErr as any).code === 'PGRST204')) {
+        delete updateRow.r2_object_key;
+        await safeSupabaseUpdate('academy_tutorials', 'id', savedTutorial.id, updateRow);
+      }
     } else {
-      // Create new
       savedTutorial = {
         id: tutorial.id || `tut_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
         title: tutorial.title.trim(),
         description: tutorial.description || '',
         category: tutorial.category || 'deblocage_nck',
         difficulty: tutorial.difficulty || 'intermediaire',
-        pdf_url: tutorial.pdf_url || '',
-        cloudinary_public_id: tutorial.cloudinary_public_id || '',
-        thumbnail_url: tutorial.thumbnail_url || '',
+        pdf_url: sanitizedPdfUrl,
+        r2_object_key: tutorial.r2_object_key || '',
+        media_type: tutorial.media_type || 'pdf',
+        compression_ratio: Number(tutorial.compression_ratio || 0),
+        thumbnail_url: sanitizedThumbUrl,
         duration_minutes: Number(tutorial.duration_minutes) || 20,
-        file_size_mb: Number(tutorial.file_size_mb) || 5.0,
+        file_size_mb: Number(tutorial.file_size_mb) || 1.0,
         views_count: tutorial.views_count || 0,
         author_name: tutorial.author_name || user.name || 'Genius Box Admin',
         created_at: nowIso
       };
       platformAcademyTutorials.unshift(savedTutorial);
-      await safeSupabaseInsert('academy_tutorials', savedTutorial);
+      const insertRow: Record<string, any> = { ...savedTutorial };
+      delete insertRow.media_type;
+      delete insertRow.compression_ratio;
+      const { error: insErr } = await supabaseAdmin.from('academy_tutorials').insert(insertRow);
+      if (insErr && (insErr.message?.includes('r2_object_key') || (insErr as any).code === '42703' || (insErr as any).code === 'PGRST204')) {
+        delete insertRow.r2_object_key;
+        await safeSupabaseInsert('academy_tutorials', insertRow);
+      }
     }
 
     res.json({
       success: true,
       tutorial: savedTutorial,
-      message: overwriteExisting 
-        ? `Le cours "${savedTutorial.title}" a été remplacé et mis à jour avec succès.` 
-        : `Le nouveau cours "${savedTutorial.title}" a été publié dans l'Academy.`
+      message: overwriteExisting
+        ? `Le cours "${savedTutorial.title}" a été remplacé et mis à jour avec succès.`
+        : `Le nouveau cours "${savedTutorial.title}" a été publié sur Cloudflare R2 & Academy.`
     });
   });
 
   app.delete('/api/academy/tutorials/:id', async (req, res) => {
-    const user = getAuthUser(req) || currentUser;
+    const user = getAuthUser(req);
     if (!user || (user.role !== 'admin' && user.role !== 'manager')) {
       return res.status(403).json({ error: 'Accès réservé à l\'administration.' });
     }
     const { id } = req.params;
+    const target = platformAcademyTutorials.find(t => t.id === id);
+    if (target?.r2_object_key) {
+      deleteR2Object(target.r2_object_key).catch(() => {});
+    }
     platformAcademyTutorials = platformAcademyTutorials.filter(t => t.id !== id);
     await safeSupabaseDelete('academy_tutorials', 'id', id);
     res.json({ success: true });
   });
 
   app.get('/api/academy/subscription', (req, res) => {
-    const user = getAuthUser(req) || currentUser;
-    const targetUserId = (req.query.userId as string) || (user ? user.id : null);
-
-    if (!targetUserId) {
+    const user = getAuthUser(req);
+    if (!user) {
       return res.status(401).json({ error: 'Utilisateur non authentifié.' });
     }
+    const requestedUserId = req.query.userId as string | undefined;
+    const targetUserId = (requestedUserId && (user.role === 'admin' || user.role === 'manager'))
+      ? requestedUserId
+      : user.id;
 
     // Super Admin & Staff get automatic lifetime access if no record
     if (user && (user.role === 'admin' || user.role === 'manager')) {
@@ -7272,7 +7553,7 @@ Date Audit      : ${dateStr}`;
   });
 
   app.post('/api/academy/subscribe', async (req, res) => {
-    const user = getAuthUser(req) || currentUser;
+    const user = getAuthUser(req);
     if (!user) {
       return res.status(401).json({ error: 'Veuillez vous connecter pour souscrire.' });
     }
@@ -7725,6 +8006,11 @@ Date Audit      : ${dateStr}`;
 
   // 7. Générateur / Décodeur Téléphonique Automatisé Microsoft CID (Phone Confirmation ID)
   app.post('/api/software-licenses/cid-decoder', (req, res) => {
+    const user = getAuthUser(req);
+    if (!user) {
+      return res.status(401).json({ error: 'Veuillez vous connecter ou vous inscrire pour utiliser le générateur CID téléphone.' });
+    }
+
     const { installationId } = req.body;
     if (!installationId || typeof installationId !== 'string') {
       return res.status(400).json({ error: 'L\'Installation ID (IID) est requis.' });
@@ -9910,7 +10196,8 @@ Date Audit      : ${dateStr}`;
   });
 
   // VITE MIDDLEWARE IN DEV OR STATIC FILES IN PRODUCTION
-  if (process.env.NODE_ENV !== 'production') {
+  const isCompiledServer = Boolean(process.argv[1] && process.argv[1].endsWith('server.cjs'));
+  if (process.env.NODE_ENV !== 'production' && !isCompiledServer) {
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',

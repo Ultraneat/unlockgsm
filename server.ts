@@ -1,4 +1,5 @@
 import express from 'express';
+import http from 'http';
 import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
@@ -10195,24 +10196,46 @@ Date Audit      : ${dateStr}`;
     });
   });
 
+  const httpServer = http.createServer(app);
+  let viteServerRef: Awaited<ReturnType<typeof createViteServer>> | null = null;
+
   // VITE MIDDLEWARE IN DEV OR STATIC FILES IN PRODUCTION
   const isCompiledServer = Boolean(process.argv[1] && process.argv[1].endsWith('server.cjs'));
   if (process.env.NODE_ENV !== 'production' && !isCompiledServer) {
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: process.env.DISABLE_HMR === 'true' ? false : { server: httpServer },
+      },
       appType: 'spa',
     });
+    viteServerRef = vite;
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), 'dist');
-    app.use(express.static(distPath));
+    app.use(
+      express.static(distPath, {
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('.html') || filePath.endsWith('sw.js')) {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          }
+        },
+      })
+    );
+    // Never fall back to index.html for missing JS/CSS/media files under /assets
+    app.get('/assets/*', (_req, res) => {
+      res.status(404).type('text/plain').send('Asset not found');
+    });
     app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }
 
   // Background Rental Kill-Switch & HWID Cooldown Lifecycle Reconciler (every 10s)
-  setInterval(() => {
+  const reconcileTimer = setInterval(() => {
     try {
       const changed = runRentalReconcileCycle();
       if (changed) {
@@ -10221,12 +10244,52 @@ Date Audit      : ${dateStr}`;
     } catch (_e) {}
   }, 10000);
 
-  app.listen(PORT, '0.0.0.0', () => {
+  let listenAttempts = 0;
+  const startListening = () => {
+    httpServer.listen(PORT, '0.0.0.0');
+  };
+
+  httpServer.on('listening', () => {
     console.log(`Server NextGenUnlockGSM running at http://0.0.0.0:${PORT}`);
     hydrateFromSupabase().catch(err => {
       console.warn('[Supabase Initial Sync]', err?.message || err);
     });
   });
+
+  httpServer.on('error', (err: NodeJS.ErrnoException) => {
+    if (err.code === 'EADDRINUSE' && listenAttempts < 5) {
+      listenAttempts += 1;
+      console.warn(`[Server] Port ${PORT} occupé, nouvelle tentative (${listenAttempts}/5)...`);
+      setTimeout(startListening, 600);
+      return;
+    }
+    console.error('[Server Listen Error]', err?.message || err);
+    clearInterval(reconcileTimer);
+    process.exit(1);
+  });
+
+  const gracefulShutdown = async (signal: string) => {
+    console.log(`[Server] Arrêt propre suite à ${signal}...`);
+    clearInterval(reconcileTimer);
+    if (viteServerRef) {
+      try {
+        await viteServerRef.close();
+      } catch (_e) {}
+    }
+    httpServer.close(() => {
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(0), 1500).unref();
+  };
+
+  process.once('SIGTERM', () => {
+    void gracefulShutdown('SIGTERM');
+  });
+  process.once('SIGINT', () => {
+    void gracefulShutdown('SIGINT');
+  });
+
+  startListening();
 }
 
 startServer();

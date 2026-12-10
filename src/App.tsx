@@ -470,8 +470,7 @@ export default function App() {
             <div className="flex items-center gap-2 text-[#D1D5DB]">
               <DownloadCloud className="w-4 h-4 text-emerald-400 shrink-0" />
               <span>
-                Installez l&apos;application NextGenUnlockGSM sur votre appareil pour un accès
-                direct.
+                Installez l&apos;application TIC Unlock sur votre appareil pour un accès direct.
               </span>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -506,7 +505,7 @@ export default function App() {
               />
             )}
 
-            {/* NextGen Academy View (Shared across roles / guests) */}
+            {/* TIC Unlock Academy View (Shared across roles / guests) */}
             {(activeTab === 'academy' ||
               activeTab === 'manager_academy' ||
               activeTab === 'tech_academy') && (
@@ -514,8 +513,8 @@ export default function App() {
                 currentUser={
                   user || {
                     id: 'guest_user',
-                    email: 'invite@nextgen.com',
-                    name: 'Invité NextGen',
+                    email: 'invite@ticunlock.pro',
+                    name: 'Invité TIC Unlock',
                     phone: '+229 00 00 00 00',
                     role: 'client',
                     wallet_balance: 0,

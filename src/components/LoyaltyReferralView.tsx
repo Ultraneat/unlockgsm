@@ -326,7 +326,7 @@ export const LoyaltyReferralView: React.FC<LoyaltyReferralViewProps> = ({
   const originUrl = typeof window !== 'undefined' ? window.location.origin : '';
   const referralLink = `${originUrl}/?ref=${summary?.referral_code || currentUser.referral_code || ''}`;
   const whatsappText = encodeURIComponent(
-    `Rejoins NextGenUnlockGSM avec mon code parrain ${summary?.referral_code || ''} pour obtenir -${adv.referralWelcomeDiscountPercent}% sur ta 1ère commande de déblocage IMEI / FRP / iCloud ou licence officielle : ${referralLink}`
+    `Rejoins TIC Unlock avec mon code parrain ${summary?.referral_code || ''} pour obtenir -${adv.referralWelcomeDiscountPercent}% sur ta 1ère commande de déblocage IMEI / FRP / iCloud ou licence officielle : ${referralLink}`
   );
   const whatsappHref = `https://wa.me/?text=${whatsappText}`;
 

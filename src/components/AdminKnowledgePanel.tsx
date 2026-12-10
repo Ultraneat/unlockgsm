@@ -290,7 +290,7 @@ export const AdminKnowledgePanel: React.FC<AdminKnowledgePanelProps> = ({ onArti
     setSelectedReview(rev.id);
     setActiveTab('manual');
     setTitle(`Solution : ${rev.userQuestion.slice(0, 50)}...`);
-    setContent(`Procédure officielle validée par le Superviseur NextGenUnlockGSM pour la question : "${rev.userQuestion}"\n\n1. `);
+    setContent(`Procédure officielle validée par le Superviseur TIC Unlock pour la question : "${rev.userQuestion}"\n\n1. `);
     setTags('support, superviseur, procedure');
     setSynonyms(rev.userQuestion);
   };

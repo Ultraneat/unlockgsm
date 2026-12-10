@@ -149,12 +149,12 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, UserPermissions> = {
 
 export const INITIAL_USER: UserProfile = {
   id: 'usr_admin_001',
-  name: 'Admin Superviseur NextGenUnlockGSM',
-  email: 'admin@nextgenunlockgsm.pro',
+  name: 'Admin Superviseur TIC Unlock',
+  email: 'admin@ticunlock.pro',
   phone: '+229 90 00 00 01',
   role: 'admin',
   wallet_balance: 0,
-  company: 'Direction Technique NextGenUnlockGSM',
+  company: 'Direction Technique TIC Unlock',
   status: 'ACTIVE',
   created_at: new Date().toISOString(),
   permissions: { ...DEFAULT_ROLE_PERMISSIONS.admin },
@@ -165,12 +165,12 @@ export const INITIAL_USER: UserProfile = {
 export const INITIAL_PLATFORM_USERS: UserProfile[] = [
   {
     id: 'usr_admin_001',
-    name: 'Admin Superviseur NextGenUnlockGSM',
-    email: 'admin@nextgenunlockgsm.pro',
+    name: 'Admin Superviseur TIC Unlock',
+    email: 'admin@ticunlock.pro',
     phone: '+229 90 00 00 01',
     role: 'admin',
     wallet_balance: 0,
-    company: 'Direction Technique NextGenUnlockGSM',
+    company: 'Direction Technique TIC Unlock',
     status: 'ACTIVE',
     created_at: new Date().toISOString(),
     permissions: { ...DEFAULT_ROLE_PERMISSIONS.admin },
@@ -263,9 +263,9 @@ export const MOCK_WHOLESALE_PROVIDERS: WholesaleProvider[] = [
 ];
 
 export const INITIAL_SETTINGS: PlatformSettings = {
-  platformName: 'NextGenUnlockGSM SaaS Core',
+  platformName: 'TIC Unlock',
   supportPhone: '+229 97 00 11 22',
-  supportEmail: 'contact@nextgengsm.pro',
+  supportEmail: 'contact@ticunlock.pro',
   feexpayMode: 'live',
   feexpayApiKey: '',
   feexpayShopId: '',
@@ -327,7 +327,7 @@ export const INITIAL_SETTINGS: PlatformSettings = {
     largeDepositBonusPercent: 5,
     technicianDiscountEnabled: true,
     behavioralDropoffCouponEnabled: true,
-    behavioralDropoffCouponCode: 'NEXTGEN2026',
+    behavioralDropoffCouponCode: 'TIC2026',
     licenseRentalEnabled: true,
     rentalMicroSessionsEnabled: true,
     rentalEscrowEnabled: true,
@@ -363,7 +363,7 @@ export const DEFAULT_ADVANTAGE_SETTINGS: AdvantageTogglesConfig = {
   largeDepositBonusPercent: 5,
   technicianDiscountEnabled: true,
   behavioralDropoffCouponEnabled: true,
-  behavioralDropoffCouponCode: 'NEXTGEN2026',
+  behavioralDropoffCouponCode: 'TIC2026',
   licenseRentalEnabled: true,
   rentalMicroSessionsEnabled: true,
   rentalEscrowEnabled: true,
@@ -694,7 +694,7 @@ export const KNOWLEDGE_BASE_ARTICLES: KnowledgeArticle[] = [
     category: 'Licences & Outils',
     content: `Comment recevoir votre licence UnlockTool instantanément :
 1. Créez un compte gratuit sur le site officiel unlocktool.net si vous ne l'avez pas encore.
-2. Choisissez la durée souhaitée sur NextGenUnlockGSM (3 mois, 6 mois ou 12 mois).
+2. Choisissez la durée souhaitée sur TIC Unlock (3 mois, 6 mois ou 12 mois).
 3. Saisissez votre NOM D'UTILISATEUR (Username) EXACT dans le champ requis. Attention : pas l'adresse email, uniquement le username !
 4. Validez le paiement par votre Solde Portefeuille ou Feexpay (MTN/Moov Money ou Carte).
 5. Notre API connectée au serveur UnlockTool active votre compte en 1 à 5 minutes 24h/24.`,
@@ -722,7 +722,7 @@ export const KNOWLEDGE_BASE_ARTICLES: KnowledgeArticle[] = [
     id: 'kb_crypto_usdt_trustwallet',
     title: 'Paiement et Recharge Crypto Web3 (USDT, Trust Wallet, +3% Bonus Offert)',
     category: 'Paiements & Wallet',
-    content: `NextGenUnlockGSM intègre un module de paiement Web3 ultra-innovant pour les techniciens GSM :
+    content: `TIC Unlock intègre un module de paiement Web3 ultra-innovant pour les techniciens GSM :
 1. **Bonus Exclusif +3%** : Chaque recharge effectuée en cryptomonnaie USDT bénéficie automatiquement de +3% de solde supplémentaire offert (ex: pour 100 USDT déposés, recevez l'équivalent de 103 USDT en XOF).
 2. **Réseaux Pris en Charge** :
    - USDT BEP-20 (BNB Smart Chain - frais minimes < $0.15)
@@ -736,9 +736,9 @@ export const KNOWLEDGE_BASE_ARTICLES: KnowledgeArticle[] = [
   },
   {
     id: 'kb_refund_policy',
-    title: 'Politique de remboursement et garantie NextGenUnlockGSM',
+    title: 'Politique de remboursement et garantie TIC Unlock',
     category: 'Garanties & Support',
-    content: `Chez NextGenUnlockGSM, la satisfaction et la sécurité financière des techniciens sont prioritaires :
+    content: `Chez TIC Unlock, la satisfaction et la sécurité financière des techniciens sont prioritaires :
 1. Si un service de déblocage ou vérification IMEI est rejeté par le serveur mondial (ex: IMEI blacklisté ou non éligible), le montant est 100% RECRÉDITÉ AUTOMATIQUEMENT sur votre portefeuille en moins de 60 secondes.
 2. Pour les licences logicielles (UnlockTool, Chimera, etc.) : une fois activées sur le serveur officiel avec votre identifiant valide, elles ne peuvent être annulées. En cas d'erreur de saisie d'identifiant, contactez immédiatement l'agent humain.
 3. Support technique 7j/7 par Chatbot IA et Handover vers opérateur VIP en temps réel.`,
@@ -766,8 +766,8 @@ export const INITIAL_TRANSACTIONS: Transaction[] = [];
 
 export const INITIAL_PROMO_CODES: PromoCode[] = [
   {
-    id: 'promo_nextgen_2026',
-    code: 'NEXTGEN2026',
+    id: 'promo_tic_2026',
+    code: 'TIC2026',
     type: 'ORDER_DISCOUNT',
     title: 'Offre Bienvenue Atelier 2026',
     description: '-15% immédiat sur toutes les commandes du catalogue sans minimum.',

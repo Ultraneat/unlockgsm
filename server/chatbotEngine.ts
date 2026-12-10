@@ -201,11 +201,11 @@ function detectHostilityOrInsult(normQuery: string): boolean {
 
 function buildPoliteDeescalationPreamble(lang: string, name: string): string {
   return translateStatic(lang, {
-    fr: `Je comprends parfaitement votre mécontentement **${name}**, et je vous présente nos sincères excuses si quelque chose vous a contrarié. Chez **NextGenUnlockGSM**, nous traitons chaque demande avec le plus grand respect et une transparence totale.`,
-    en: `I completely understand your frustration **${name}**, and I sincerely apologize for any inconvenience caused. At **NextGenUnlockGSM**, every client is treated with utmost respect and full transparency.`,
-    es: `Entiendo perfectamente su malestar **${name}** y le pido disculpas sinceras. En **NextGenUnlockGSM** le atendemos siempre con total respeto y transparencia.`,
-    pt: `Compreendo perfeitamente a sua insatisfação **${name}** e peço desculpa sinceras. Na **NextGenUnlockGSM** tratamos todos os clientes com máximo respeito e transparência.`,
-    ar: `أتفهم تماماً انزعاجك **${name}**، وأعتذر بصدق عن أي إزعاج. في **NextGenUnlockGSM** نعامل كل عميل بأقصى درجات الاحترام والشفافية.`,
+    fr: `Je comprends parfaitement votre mécontentement **${name}**, et je vous présente nos sincères excuses si quelque chose vous a contrarié. Chez **TIC Unlock**, nous traitons chaque demande avec le plus grand respect et une transparence totale.`,
+    en: `I completely understand your frustration **${name}**, and I sincerely apologize for any inconvenience caused. At **TIC Unlock**, every client is treated with utmost respect and full transparency.`,
+    es: `Entiendo perfectamente su malestar **${name}** y le pido disculpas sinceras. En **TIC Unlock** le atendemos siempre con total respeto y transparencia.`,
+    pt: `Compreendo perfeitamente a sua insatisfação **${name}** e peço desculpa sinceras. Na **TIC Unlock** tratamos todos os clientes com máximo respeito e transparência.`,
+    ar: `أتفهم تماماً انزعاجك **${name}**، وأعتذر بصدق عن أي إزعاج. في **TIC Unlock** نعامل كل عميل بأقصى درجات الاحترام والشفافية.`,
   });
 }
 
@@ -402,7 +402,7 @@ export function runAutonomousChatbot(ctx: ChatbotEngineContext): ChatbotEngineRe
     match.rule.usage_count = (match.rule.usage_count || 0) + 1;
     let replyBody = interpolateExpressionTemplate(match.rule.response_template, {
       userName: userNameGreeting,
-      platformName: platformSettings.platformName || 'NextGenUnlockGSM',
+      platformName: platformSettings.platformName || 'TIC Unlock',
       cryptoBonus,
       techDiscount,
       supportPhone: platformSettings.supportPhone || '+229 97 00 11 22',
@@ -413,7 +413,7 @@ export function runAutonomousChatbot(ctx: ChatbotEngineContext): ChatbotEngineRe
       match.rule.category === 'HELP_INTENT'
     ) {
       const adv = platformSettings.advantageSettings;
-      const dropoffCode = adv?.behavioralDropoffCouponEnabled !== false ? (adv?.behavioralDropoffCouponCode || 'NEXTGEN2026') : null;
+      const dropoffCode = adv?.behavioralDropoffCouponEnabled !== false ? (adv?.behavioralDropoffCouponCode || 'TIC2026') : null;
       replyBody += buildBehavioralContextAdvice(behaviorProfile, techDiscount, cryptoBonus, isTechUser, dropoffCode);
     }
     return finalize({
@@ -687,7 +687,7 @@ export function runAutonomousChatbot(ctx: ChatbotEngineContext): ChatbotEngineRe
       : `${Math.max(0, freeMonthlyQuota - usedEdl)}/${freeMonthlyQuota} schéma(s) gratuit(s) restant(s) ce mois`;
 
     return {
-      reply: `Bonjour **${authenticatedUser.name}** !\n\nVoici le récapitulatif complet et confidentiel de **votre compte** :\n\n- **Titulaire** : ${authenticatedUser.name} (\`${authenticatedUser.email}\`)\n- **WhatsApp / Téléphone** : ${authenticatedUser.phone || 'Non renseigné'}\n- **Rôle & Privilèges** : **${roleLabel}**\n- **Solde Portefeuille** : **${formatXofUsd(authenticatedUser.wallet_balance, rate)}**\n- **Commandes enregistrées** : **${myOrders.length}** (Total dépensé : ${(authenticatedUser.total_spent_xof || 0).toLocaleString('fr-FR')} XOF)\n- **Quota Schémathèque EDL** : ${quotaDisplay}\n- **Abonnement NextGen Academy** : ${myAcademySub ? `Actif (${myAcademySub.plan_title})` : 'Aucun forfait actif (aperçus gratuits disponibles)'}\n\nSouhaitez-vous vérifier vos commandes récentes ou recharger votre solde ?`,
+      reply: `Bonjour **${authenticatedUser.name}** !\n\nVoici le récapitulatif complet et confidentiel de **votre compte** :\n\n- **Titulaire** : ${authenticatedUser.name} (\`${authenticatedUser.email}\`)\n- **WhatsApp / Téléphone** : ${authenticatedUser.phone || 'Non renseigné'}\n- **Rôle & Privilèges** : **${roleLabel}**\n- **Solde Portefeuille** : **${formatXofUsd(authenticatedUser.wallet_balance, rate)}**\n- **Commandes enregistrées** : **${myOrders.length}** (Total dépensé : ${(authenticatedUser.total_spent_xof || 0).toLocaleString('fr-FR')} XOF)\n- **Quota Schémathèque EDL** : ${quotaDisplay}\n- **Abonnement TIC Unlock Academy** : ${myAcademySub ? `Actif (${myAcademySub.plan_title})` : 'Aucun forfait actif (aperçus gratuits disponibles)'}\n\nSouhaitez-vous vérifier vos commandes récentes ou recharger votre solde ?`,
       requires_auth: false,
       requires_human_review: false,
       is_cached: true,
@@ -1081,7 +1081,7 @@ export function runAutonomousChatbot(ctx: ChatbotEngineContext): ChatbotEngineRe
   }
 
   // =========================================================================
-  // 6. NEXTGEN ACADEMY & TUTORIALS MATCHER
+  // 6. TIC UNLOCK ACADEMY & TUTORIALS MATCHER
   // =========================================================================
   if (
     normQuery.includes('academy') ||
@@ -1103,7 +1103,7 @@ export function runAutonomousChatbot(ctx: ChatbotEngineContext): ChatbotEngineRe
       .join('\n');
 
     return {
-      reply: `Bonjour ${userNameGreeting}.\n\nVous disposez de **deux espaces d'accompagnement** complémentaires sur la plateforme :\n\n1. **Guide & Tutoriels Interactifs (Particulier & Technicien PRO)** :\n   - Explique de **A à Z** chaque bouton et action du site avec images et captures cliquables étape par étape (IMEI \`*#06#\`, recharge, NCK, licences, CID, EDL...).\n   - Accessible depuis le menu latéral : **${isTechUser ? 'Guide Atelier PRO' : 'Guide Particulier'}**.\n\n2. **NextGen Academy (Formations PDF GSM & Réparation)** :\n   - **${totalCourses} cours illustrés** dont **${previewCount} avec aperçu gratuit** accessibles immédiatement dans notre liseuse PDF sécurisée.\n   - Forfaits Academy réglables directement depuis votre solde portefeuille :\n${plansText || '- Forfaits mensuels & annuels consultables dans l’onglet NextGen Academy.'}`,
+      reply: `Bonjour ${userNameGreeting}.\n\nVous disposez de **deux espaces d'accompagnement** complémentaires sur la plateforme :\n\n1. **Guide & Tutoriels Interactifs (Particulier & Technicien PRO)** :\n   - Explique de **A à Z** chaque bouton et action du site avec images et captures cliquables étape par étape (IMEI \`*#06#\`, recharge, NCK, licences, CID, EDL...).\n   - Accessible depuis le menu latéral : **${isTechUser ? 'Guide Atelier PRO' : 'Guide Particulier'}**.\n\n2. **TIC Unlock Academy (Formations PDF GSM & Réparation)** :\n   - **${totalCourses} cours illustrés** dont **${previewCount} avec aperçu gratuit** accessibles immédiatement dans notre liseuse PDF sécurisée.\n   - Forfaits Academy réglables directement depuis votre solde portefeuille :\n${plansText || '- Forfaits mensuels & annuels consultables dans l’onglet TIC Unlock Academy.'}`,
       requires_auth: false,
       requires_human_review: false,
       is_cached: true,
@@ -1113,7 +1113,7 @@ export function runAutonomousChatbot(ctx: ChatbotEngineContext): ChatbotEngineRe
         '📐 Accès Schémathèque & EDL',
         '💳 Comment recharger mon solde ?',
       ],
-      rag_used: ['NextGen Academy & Centre Tutoriels'],
+      rag_used: ['TIC Unlock Academy & Centre Tutoriels'],
     };
   }
 
@@ -1203,7 +1203,7 @@ export function runAutonomousChatbot(ctx: ChatbotEngineContext): ChatbotEngineRe
         'pwa', 'telecharger application', 'ecran d accueil', 'menu mobile',
       ],
       buildReply: () =>
-        `Bonjour ${userNameGreeting}.\n\nVoici comment configurer l'interface de **NextGenUnlockGSM** selon vos préférences :\n\n1. **Changer de Langue (5 langues disponibles)** : Cliquez sur le sélecteur **FR / EN / ES / PT / AR** en haut à droite du site. L'interface et le Conseiller s'adaptent instantanément.\n2. **Basculer la Devise (XOF ⇄ USD)** : Cliquez sur le bouton **XOF / USD** dans la barre du haut (sur mobile, ouvrez le menu sous votre avatar en haut à droite). Taux appliqué : **1 USD = ${rate} XOF**.\n3. **Installer l'Application Mobile/PC (PWA)** : Cliquez sur **« Installer »** dans la bannière d'installation en haut de l'écran (ou *« Ajouter à l'écran d'accueil »* dans votre navigateur).`,
+        `Bonjour ${userNameGreeting}.\n\nVoici comment configurer l'interface de **TIC Unlock** selon vos préférences :\n\n1. **Changer de Langue (5 langues disponibles)** : Cliquez sur le sélecteur **FR / EN / ES / PT / AR** en haut à droite du site. L'interface et le Conseiller s'adaptent instantanément.\n2. **Basculer la Devise (XOF ⇄ USD)** : Cliquez sur le bouton **XOF / USD** dans la barre du haut (sur mobile, ouvrez le menu sous votre avatar en haut à droite). Taux appliqué : **1 USD = ${rate} XOF**.\n3. **Installer l'Application Mobile/PC (PWA)** : Cliquez sur **« Installer »** dans la bannière d'installation en haut de l'écran (ou *« Ajouter à l'écran d'accueil »* dans votre navigateur).`,
       chips: [
         '💡 Comment fonctionne le site ?',
         '💳 Comment recharger mon solde ?',
@@ -1274,7 +1274,7 @@ export function runAutonomousChatbot(ctx: ChatbotEngineContext): ChatbotEngineRe
     },
     {
       id: 'overview_and_greetings',
-      title: 'Présentation Complète de NextGenUnlockGSM (De A à Z)',
+      title: 'Présentation Complète de TIC Unlock (De A à Z)',
       keywords: [
         'comment ca marche', 'comment fonctionne', 'comment ca fonctionne', 'fonctionnalites',
         'fonctionnalite', 'presentez le site', 'c est quoi', 'que proposez vous',
@@ -1282,11 +1282,11 @@ export function runAutonomousChatbot(ctx: ChatbotEngineContext): ChatbotEngineRe
       ],
       buildReply: () => {
         const adv = platformSettings.advantageSettings;
-        const dropoffCode = adv?.behavioralDropoffCouponEnabled !== false ? (adv?.behavioralDropoffCouponCode || 'NEXTGEN2026') : null;
+        const dropoffCode = adv?.behavioralDropoffCouponEnabled !== false ? (adv?.behavioralDropoffCouponCode || 'TIC2026') : null;
         const behaviorHint = buildBehavioralContextAdvice(behaviorProfile, techDiscount, cryptoBonus, isTechUser, dropoffCode);
         return translateStatic(lang, {
-          fr: `Bonjour **${userNameGreeting}** et bienvenue sur **${platformSettings.platformName || 'NextGenUnlockGSM'}** !\n\nEn tant que **Technicien Expert & Conseiller Clientèle**, je vous accompagne sur chaque action sans jamais rien inventer :\n\n1. **Diagnostic IMEI Gratuit (\`*#06#\`) & Rapports GSX/FMI** : Identifiez votre modèle exact et vérifiez la compatibilité avant de payer.\n2. **Déblocages Réseau, FRP Google & iCloud** : Commandez par IMEI avec suivi en temps réel et **Garantie 100% Remboursé** automatique si rejet.\n3. **Licences Logicielles & Coffre-Fort Numérique** : *UnlockTool, Chimera, Windows, Office* avec livraison instantanée, scripts PowerShell et **Décodeur Téléphonique Microsoft CID** intégré.\n4. **Schémathèque & TestPoints EDL 9008 / ISP** : ${platformSettings.free_edl_downloads_per_month ?? 1} schéma gratuit/mois pour les particuliers, gratuit & illimité pour les **Techniciens PRO (-${techDiscount}%)**.\n5. **NextGen Academy & Guide Interactif** : Formations PDF et tutoriels pas à pas illustrés.\n6. **Paiements 24/7** : Mobile Money (MTN, Moov, Orange, Wave), Visa/Mastercard via Feexpay, Vouchers et **Crypto USDT${cryptoBonus > 0 ? ` (+${cryptoBonus}% Bonus)` : ''}**.${behaviorHint}`,
-          en: `Hello **${userNameGreeting}** and welcome to **${platformSettings.platformName || 'NextGenUnlockGSM'}**!\n\nAs your **Master GSM Technician & Client Advisor**, here is everything verified on our platform:\n\n1. **Free IMEI Check (\`*#06#\`) & GSX/FMI Reports**.\n2. **Network, FRP & iCloud Unlocks** with 100% automatic wallet refund on rejection.\n3. **Software & Workshop Licenses** (*UnlockTool, Chimera, Windows, Office*) + built-in **Microsoft CID Phone Decoder**.\n4. **Schematics & EDL 9008 / ISP Library** (${platformSettings.free_edl_downloads_per_month ?? 1} free/month for standard accounts, unlimited for **PRO Technicians with -${techDiscount}%**).\n5. **24/7 Payments**: Mobile Money, Visa/Mastercard (Feexpay), Vouchers & **Crypto USDT${cryptoBonus > 0 ? ` (+${cryptoBonus}% Bonus)` : ''}**.${behaviorHint}`,
+          fr: `Bonjour **${userNameGreeting}** et bienvenue sur **${platformSettings.platformName || 'TIC Unlock'}** !\n\nEn tant que **Technicien Expert & Conseiller Clientèle**, je vous accompagne sur chaque action sans jamais rien inventer :\n\n1. **Diagnostic IMEI Gratuit (\`*#06#\`) & Rapports GSX/FMI** : Identifiez votre modèle exact et vérifiez la compatibilité avant de payer.\n2. **Déblocages Réseau, FRP Google & iCloud** : Commandez par IMEI avec suivi en temps réel et **Garantie 100% Remboursé** automatique si rejet.\n3. **Licences Logicielles & Coffre-Fort Numérique** : *UnlockTool, Chimera, Windows, Office* avec livraison instantanée, scripts PowerShell et **Décodeur Téléphonique Microsoft CID** intégré.\n4. **Schémathèque & TestPoints EDL 9008 / ISP** : ${platformSettings.free_edl_downloads_per_month ?? 1} schéma gratuit/mois pour les particuliers, gratuit & illimité pour les **Techniciens PRO (-${techDiscount}%)**.\n5. **TIC Unlock Academy & Guide Interactif** : Formations PDF et tutoriels pas à pas illustrés.\n6. **Paiements 24/7** : Mobile Money (MTN, Moov, Orange, Wave), Visa/Mastercard via Feexpay, Vouchers et **Crypto USDT${cryptoBonus > 0 ? ` (+${cryptoBonus}% Bonus)` : ''}**.${behaviorHint}`,
+          en: `Hello **${userNameGreeting}** and welcome to **${platformSettings.platformName || 'TIC Unlock'}**!\n\nAs your **Master GSM Technician & Client Advisor**, here is everything verified on our platform:\n\n1. **Free IMEI Check (\`*#06#\`) & GSX/FMI Reports**.\n2. **Network, FRP & iCloud Unlocks** with 100% automatic wallet refund on rejection.\n3. **Software & Workshop Licenses** (*UnlockTool, Chimera, Windows, Office*) + built-in **Microsoft CID Phone Decoder**.\n4. **Schematics & EDL 9008 / ISP Library** (${platformSettings.free_edl_downloads_per_month ?? 1} free/month for standard accounts, unlimited for **PRO Technicians with -${techDiscount}%**).\n5. **24/7 Payments**: Mobile Money, Visa/Mastercard (Feexpay), Vouchers & **Crypto USDT${cryptoBonus > 0 ? ` (+${cryptoBonus}% Bonus)` : ''}**.${behaviorHint}`,
         });
       },
       chips: [
@@ -1641,7 +1641,7 @@ export function computeProactiveGuidance(
   if (behavior.abandonedIntent?.type === 'ORDER') {
     const adv = settings.advantageSettings;
     const dropoffEnabled = adv?.behavioralDropoffCouponEnabled !== false;
-    const dropoffCode = adv?.behavioralDropoffCouponCode || 'NEXTGEN2026';
+    const dropoffCode = adv?.behavioralDropoffCouponCode || 'TIC2026';
     return {
       id: `guid_ord_${behavior.sessionId}`,
       title: dropoffEnabled

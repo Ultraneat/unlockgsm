@@ -1,5 +1,5 @@
 /**
- * NextGenUnlockGSM Universal Neural Translation Matrix
+ * TIC Unlock Universal Neural Translation Matrix
  * Contains 100% comprehensive translations for every UI element, dashboard,
  * service description, error, tooltip, and technical GSM terminology.
  */
@@ -340,7 +340,7 @@ export const UNIVERSAL_DICTIONARY: Record<string, TranslationEntry> = {
   "Validation & Lancement Serveur...": { en: "Validating & Launching Server...", es: "Validando y Lanzando Servidor...", pt: "Validando e Iniciando Servidor...", ar: "جارٍ التحقق وبدء الخادم..." },
 
   // Auth & Profile
-  "Bienvenue sur NextGenUnlockGSM": { en: "Welcome to NextGenUnlockGSM", es: "Bienvenido a NextGenUnlockGSM", pt: "Bem-vindo ao NextGenUnlockGSM", ar: "مرحباً بكم في NextGenUnlockGSM" },
+  "Bienvenue sur TIC Unlock": { en: "Welcome to TIC Unlock", es: "Bienvenido a TIC Unlock", pt: "Bem-vindo ao TIC Unlock", ar: "مرحباً بكم في TIC Unlock" },
   "Connexion à votre Espace": { en: "Sign In to your Account", es: "Iniciar sesión en su cuenta", pt: "Entrar na sua conta", ar: "تسجيل الدخول إلى حسابك" },
   "Création de Compte GSM": { en: "Create GSM Account", es: "Crear Cuenta GSM", pt: "Criar Conta GSM", ar: "إنشاء حساب GSM" },
   "Connectez-vous pour gérer vos commandes et accéder aux tarifs dépanneurs.": {

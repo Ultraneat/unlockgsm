@@ -248,7 +248,7 @@ export const AdminTransactionsView: React.FC<AdminTransactionsViewProps> = ({
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `NextGenUnlockGSM_Transactions_Ledger_${new Date().toISOString().slice(0,10)}.csv`);
+    link.setAttribute('download', `TIC_Unlock_Transactions_Ledger_${new Date().toISOString().slice(0,10)}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -1019,7 +1019,7 @@ export const AdminTransactionsView: React.FC<AdminTransactionsViewProps> = ({
             <div className="bg-slate-950/90 border border-slate-800/90 rounded-2xl p-5 space-y-4 font-mono text-xs">
               <div className="flex items-center justify-between border-b border-slate-800 pb-3">
                 <div>
-                  <div className="font-extrabold text-slate-100 text-sm">NEXTGEN UNLOCK GSM</div>
+                  <div className="font-extrabold text-slate-100 text-sm">TIC UNLOCK</div>
                   <div className="text-[10px] text-slate-500">Plateforme Certifiée 2026 • Genius Box</div>
                 </div>
                 <span className={`px-2.5 py-1 rounded-xl text-[10px] font-bold ${

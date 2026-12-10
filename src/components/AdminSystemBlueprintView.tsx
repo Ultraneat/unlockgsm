@@ -61,7 +61,7 @@ const CHAPTERS: {
           'Vos identifiants et mots de passe maîtres saisis dans « Location & Pool Licences » ne sortent jamais en clair vers les navigateurs ou le catalogue public.',
         mechanism: [
           'Chiffrement authentifié AES-256-GCM à la création du slot via clé dérivée scrypt (`RENTAL_VAULT_SECRET` ou CSPRNG serveur 256 bits) + vecteur IV 12 octets unique et AuthTag.',
-          'Les API publiques (`/api/rentals/catalog`, `/api/rentals/my-sessions`) ne renvoient jamais `encryptedSecretPayload` : seul un indice masqué (`ut***@nextgenunlockgsm.pro`) existe.',
+          'Les API publiques (`/api/rentals/catalog`, `/api/rentals/my-sessions`) ne renvoient jamais `encryptedSecretPayload` : seul un indice masqué (`ut***@ticunlock.pro`) existe.',
           'Seul le Super Administrateur (`role === "admin"`) peut ajouter ou modifier les identifiants maîtres.',
         ],
         adminActions: [
@@ -324,13 +324,13 @@ const CHAPTERS: {
         clientVisibility: 'Bulle de chat flottante + onglet Conseiller 24/7.',
       },
       {
-        title: 'Radar Comportemental, Guides A–Z, Schémathèque EDL & NextGen Academy',
+        title: 'Radar Comportemental, Guides A–Z, Schémathèque EDL & TIC Unlock Academy',
         summary:
           'Accompagnement complet du parcours utilisateur et stockage cloud persistant.',
         mechanism: [
           'Radar Comportemental (`/api/tracking/event`) : détecte hésitations et centres d’intérêt pour déclencher des suggestions proactives et alerter l’Admin.',
           'Schémathèque EDL 9008 / ISP : quota mensuel gratuit configurable pour clients (`free_edl_downloads_per_month`), illimité pour Techniciens PRO.',
-          'NextGen Academy : cours PDF avec aperçus gratuits et abonnements mensuels/annuels/à vie.',
+          'TIC Unlock Academy : cours PDF avec aperçus gratuits et abonnements mensuels/annuels/à vie.',
           'Guides Interactifs (`user_guides`) : captures cliquables 1-2-3 expliquant chaque outil (y compris la Location de Licences sans aspects techniques internes).',
         ],
         adminActions: [

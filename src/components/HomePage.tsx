@@ -378,7 +378,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             {!heroImgError ? (
               <img
                 src={heroAtelierImage}
-                alt="Atelier matériel et outils GSM NextGenUnlock"
+                alt="Atelier matériel et outils GSM TIC Unlock"
                 referrerPolicy="no-referrer"
                 onError={() => setHeroImgError(true)}
                 className="absolute inset-0 w-full h-full object-cover object-center"

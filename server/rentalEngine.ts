@@ -320,17 +320,17 @@ export function createDefaultMasterSlots(): InternalMasterSlotRecord[] {
   });
 
   return [
-    mkSlot('slot_ut_1', 'rent_unlocktool', 'UnlockTool Master #1 (Node USB Cloud A)', 'ut_master_01@nextgenunlockgsm.pro', 'VaultMasterUT#01', 1, 0, true, 'Relay-BJ-Node01', 35000, 0, 0),
-    mkSlot('slot_ut_2', 'rent_unlocktool', 'UnlockTool Master #2 (Pool Direct A)', 'ut_pool_02@nextgenunlockgsm.pro', 'VaultPoolUT#02', 1, 360, false, undefined, 35000, 0, 0),
-    mkSlot('slot_ut_3', 'rent_unlocktool', 'UnlockTool Master #3 (Pool Direct B)', 'ut_pool_03@nextgenunlockgsm.pro', 'VaultPoolUT#03', 1, 360, false, undefined, 35000, 0, 0),
-    mkSlot('slot_tsm_1', 'rent_tsm_pro', 'TSM PRO Master #1 (Node USB Cloud)', 'tsm_cloud_01@nextgenunlockgsm.pro', 'VaultTSM#01', 1, 0, true, 'Relay-BJ-Node02', 28000, 0, 0),
-    mkSlot('slot_tsm_2', 'rent_tsm_pro', 'TSM PRO Master #2 (Pool Direct)', 'tsm_pool_02@nextgenunlockgsm.pro', 'VaultTSM#02', 1, 360, false, undefined, 28000, 0, 0),
-    mkSlot('slot_pan_1', 'rent_pandora', 'Pandora Digital #1 (Node USB Cloud)', 'pandora_cloud_01@nextgenunlockgsm.pro', 'VaultPandora#01', 1, 0, true, 'Relay-BJ-Node03', 55000, 0, 0),
-    mkSlot('slot_pan_2', 'rent_pandora', 'Pandora Digital #2 (Pool Direct 24h)', 'pandora_pool_02@nextgenunlockgsm.pro', 'VaultPandora#02', 1, 1440, false, undefined, 55000, 0, 0),
-    mkSlot('slot_chi_1', 'rent_chimera', 'Chimera PRO #1 (Node USB Cloud)', 'chimera_cloud_01@nextgenunlockgsm.pro', 'VaultChimera#01', 1, 0, true, 'Relay-BJ-Node04', 65000, 0, 0),
-    mkSlot('slot_chi_2', 'rent_chimera', 'Chimera PRO #2 (Pool Direct 48h)', 'chimera_pool_02@nextgenunlockgsm.pro', 'VaultChimera#02', 1, 2880, false, undefined, 65000, 0, 0),
-    mkSlot('slot_grf_1', 'rent_griffin_cheetah', 'Griffin/Cheetah #1 (USB Cloud + Pool)', 'griffin_01@nextgenunlockgsm.pro', 'VaultGriffin#01', 1, 360, true, 'Relay-BJ-Node05', 32000, 0, 0),
-    mkSlot('slot_brn_1', 'rent_borneo', 'Borneo Dual-PC Master #1', 'borneo_dual_01@nextgenunlockgsm.pro', 'VaultBorneo#01', 2, 720, true, 'Relay-BJ-Node06', 30000, 0, 0),
+    mkSlot('slot_ut_1', 'rent_unlocktool', 'UnlockTool Master #1 (Node USB Cloud A)', 'ut_master_01@ticunlock.pro', 'VaultMasterUT#01', 1, 0, true, 'Relay-BJ-Node01', 35000, 0, 0),
+    mkSlot('slot_ut_2', 'rent_unlocktool', 'UnlockTool Master #2 (Pool Direct A)', 'ut_pool_02@ticunlock.pro', 'VaultPoolUT#02', 1, 360, false, undefined, 35000, 0, 0),
+    mkSlot('slot_ut_3', 'rent_unlocktool', 'UnlockTool Master #3 (Pool Direct B)', 'ut_pool_03@ticunlock.pro', 'VaultPoolUT#03', 1, 360, false, undefined, 35000, 0, 0),
+    mkSlot('slot_tsm_1', 'rent_tsm_pro', 'TSM PRO Master #1 (Node USB Cloud)', 'tsm_cloud_01@ticunlock.pro', 'VaultTSM#01', 1, 0, true, 'Relay-BJ-Node02', 28000, 0, 0),
+    mkSlot('slot_tsm_2', 'rent_tsm_pro', 'TSM PRO Master #2 (Pool Direct)', 'tsm_pool_02@ticunlock.pro', 'VaultTSM#02', 1, 360, false, undefined, 28000, 0, 0),
+    mkSlot('slot_pan_1', 'rent_pandora', 'Pandora Digital #1 (Node USB Cloud)', 'pandora_cloud_01@ticunlock.pro', 'VaultPandora#01', 1, 0, true, 'Relay-BJ-Node03', 55000, 0, 0),
+    mkSlot('slot_pan_2', 'rent_pandora', 'Pandora Digital #2 (Pool Direct 24h)', 'pandora_pool_02@ticunlock.pro', 'VaultPandora#02', 1, 1440, false, undefined, 55000, 0, 0),
+    mkSlot('slot_chi_1', 'rent_chimera', 'Chimera PRO #1 (Node USB Cloud)', 'chimera_cloud_01@ticunlock.pro', 'VaultChimera#01', 1, 0, true, 'Relay-BJ-Node04', 65000, 0, 0),
+    mkSlot('slot_chi_2', 'rent_chimera', 'Chimera PRO #2 (Pool Direct 48h)', 'chimera_pool_02@ticunlock.pro', 'VaultChimera#02', 1, 2880, false, undefined, 65000, 0, 0),
+    mkSlot('slot_grf_1', 'rent_griffin_cheetah', 'Griffin/Cheetah #1 (USB Cloud + Pool)', 'griffin_01@ticunlock.pro', 'VaultGriffin#01', 1, 360, true, 'Relay-BJ-Node05', 32000, 0, 0),
+    mkSlot('slot_brn_1', 'rent_borneo', 'Borneo Dual-PC Master #1', 'borneo_dual_01@ticunlock.pro', 'VaultBorneo#01', 2, 720, true, 'Relay-BJ-Node06', 30000, 0, 0),
   ];
 }
 

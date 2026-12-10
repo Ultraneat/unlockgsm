@@ -14,7 +14,7 @@ export const Footer: React.FC = () => {
         {/* Left: Copyright */}
         <div className="flex flex-wrap items-center justify-center md:justify-start gap-2 text-center md:text-left">
           <span className="text-[#6B7280]">©</span>
-          <span className="font-display font-semibold text-[#F4F5F7]">NextGenUnlockGSM 2026</span>
+          <span className="font-display font-semibold text-[#F4F5F7]">TIC Unlock 2026</span>
           <span className="text-white/20">·</span>
           <span className="text-[#9CA3AF]">Tous droits réservés</span>
         </div>

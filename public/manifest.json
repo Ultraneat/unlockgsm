@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "NextGenUnlockGSM - Smartphone Software Services",
-  "short_name": "NextGenUnlockGSM",
+  "name": "TIC Unlock - Smartphone Software Services",
+  "short_name": "TIC Unlock",
   "description": "Plateforme SaaS GSM tout-en-un: déblocage réseau, bypass iCloud, réinitialisation FRP, licences outils, vérificateur IMEI direct et chatbot IA.",
   "start_url": "/",
   "scope": "/",

@@ -96,7 +96,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {
           title: 'Découverte & Aide',
           items: [
-            { id: 'academy', label: 'NextGen Academy', icon: GraduationCap },
+            { id: 'academy', label: 'TIC Unlock Academy', icon: GraduationCap },
             { id: 'tutorials', label: 'Guide & Tutoriels', icon: Compass },
             { id: 'client_support', label: t('nav.support'), icon: HelpCircle },
           ],
@@ -206,7 +206,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               counterTone: 'gold',
             },
             { id: 'manager_schematics', label: 'Schémas & Outils EDL', icon: FolderDown },
-            { id: 'manager_academy', label: 'NextGen Academy', icon: GraduationCap },
+            { id: 'manager_academy', label: 'TIC Unlock Academy', icon: GraduationCap },
             { id: 'tutorials', label: 'Guide Utilisateur', icon: Compass },
             { id: 'profile', label: 'Mon Profil & Coordonnées', icon: User },
           ],
@@ -251,7 +251,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {
           title: 'Formation & Compte',
           items: [
-            { id: 'academy', label: 'NextGen Academy', icon: GraduationCap },
+            { id: 'academy', label: 'TIC Unlock Academy', icon: GraduationCap },
             { id: 'tech_assistant', label: 'Conseiller Atelier 24/7', icon: Bot },
             { id: 'tutorials', label: 'Guide Atelier PRO', icon: Compass },
             { id: 'profile', label: 'Mon Profil & Coordonnées', icon: User },
@@ -290,7 +290,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {
         title: 'Ressources & Compte',
         items: [
-          { id: 'academy', label: 'NextGen Academy', icon: GraduationCap },
+          { id: 'academy', label: 'TIC Unlock Academy', icon: GraduationCap },
           { id: 'tutorials', label: 'Guide Particulier', icon: Compass },
           { id: 'client_support', label: 'Aide & Support en Ligne', icon: HelpCircle },
           { id: 'profile', label: 'Mon Profil & Coordonnées', icon: User },
@@ -328,7 +328,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         >
           <img
             src="/logo.png"
-            alt="NextGenUnlockGSM Logo"
+            alt="TIC Unlock Logo"
             referrerPolicy="no-referrer"
             className="w-8 h-8 rounded-lg object-cover border border-white/[0.12] shrink-0"
           />
@@ -336,7 +336,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           {!isCollapsed && (
             <div className="min-w-0 flex-1">
               <span className="font-display font-bold text-sm tracking-tight text-[#F4F5F7] truncate block group-hover:text-emerald-300 transition-colors">
-                NextGenUnlock<span className="text-emerald-400">GSM</span>
+                TIC <span className="text-emerald-400">Unlock</span>
               </span>
               {user && roleShortLabel && (
                 <span className="text-[11px] text-[#9CA3AF] truncate block">

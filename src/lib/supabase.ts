@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { createClient } from '@supabase/supabase-js';
 
-// Supabase credentials configured for NextGenUnlockGSM
+// Supabase credentials configured for TIC Unlock
 export const SUPABASE_URL = 
   (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_SUPABASE_URL) || 
   'https://mpvmggkhhqdrodfjucom.supabase.co';

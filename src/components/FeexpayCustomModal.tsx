@@ -1282,7 +1282,7 @@ export const FeexpayCustomModal: React.FC<FeexpayCustomModalProps> = ({
               <p className="text-xs text-slate-300 mt-1 max-w-sm mx-auto">
                 {directOrderService 
                   ? 'Votre commande GSM a été validée et transmise instantanément au serveur d\'exécution 24/7.'
-                  : `Votre compte NextGen GSM a été crédité avec succès de +${(cryptoSuccessData?.totalCreditedXof || finalAmount).toLocaleString('fr-FR')} XOF.`}
+                  : `Votre compte TIC Unlock a été crédité avec succès de +${(cryptoSuccessData?.totalCreditedXof || finalAmount).toLocaleString('fr-FR')} XOF.`}
               </p>
             </div>
 

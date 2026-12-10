@@ -136,7 +136,7 @@ export const AcademySecureViewer: React.FC<AcademySecureViewerProps> = ({
 
     const handleContextMenu = (e: MouseEvent) => {
       e.preventDefault();
-      setSecurityAlert('🛑 Clic droit désactivé par la sécurité DRM NextGen Academy.');
+      setSecurityAlert('🛑 Clic droit désactivé par la sécurité DRM TIC Unlock Academy.');
       return false;
     };
 
@@ -178,7 +178,7 @@ export const AcademySecureViewer: React.FC<AcademySecureViewerProps> = ({
     // Title text
     ctx.fillStyle = '#f8fafc';
     ctx.font = `bold ${22 * scale}px sans-serif`;
-    ctx.fillText(`NEXTGEN ACADEMY — COURS SÉCURISÉ #${currentPage}`, 40 * scale, 60 * scale);
+    ctx.fillText(`TIC UNLOCK ACADEMY — COURS SÉCURISÉ #${currentPage}`, 40 * scale, 60 * scale);
 
     ctx.fillStyle = '#94a3b8';
     ctx.font = `${14 * scale}px sans-serif`;
@@ -252,7 +252,7 @@ export const AcademySecureViewer: React.FC<AcademySecureViewerProps> = ({
     // Footer on canvas
     ctx.fillStyle = '#64748b';
     ctx.font = `${12 * scale}px sans-serif`;
-    ctx.fillText(`Document confidentiel réservé aux abonnés NextGen GSM Academy. Toute diffusion est passible de poursuites.`, 40 * scale, (baseHeight - 35) * scale);
+    ctx.fillText(`Document confidentiel réservé aux abonnés TIC Unlock Academy. Toute diffusion est passible de poursuites.`, 40 * scale, (baseHeight - 35) * scale);
 
   }, [currentPage, totalPages, zoomLevel, currentUser, userIpAddress, tutorial]);
 
@@ -358,7 +358,7 @@ export const AcademySecureViewer: React.FC<AcademySecureViewerProps> = ({
               Écran de Sécurité Suspendu
             </h3>
             <p className="text-slate-400 text-sm max-w-md mb-6 leading-relaxed">
-              La fenêtre a perdu le focus. Cliquez n'importe où sur l'écran pour reprendre la lecture de votre cours NextGen Academy.
+              La fenêtre a perdu le focus. Cliquez n'importe où sur l'écran pour reprendre la lecture de votre cours TIC Unlock Academy.
             </p>
             <button
               onClick={() => setIsWindowFocused(true)}

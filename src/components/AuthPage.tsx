@@ -211,7 +211,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               </div>
               <div>
                 <span className="text-base font-extrabold tracking-tight text-white flex items-center gap-1.5">
-                  NextGen<span className="text-emerald-400">Unlock</span>
+                  TIC <span className="text-emerald-400">Unlock</span>
                   <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-mono">GSM</span>
                 </span>
                 <p className="text-[11px] text-slate-400">Portail Officiel Déverrouillage & Licences</p>
@@ -360,7 +360,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 </div>
               ) : mode === 'register' ? (
                 <div>
-                  <h3 className="text-lg font-bold text-slate-100">Créer un compte NextGenUnlockGSM</h3>
+                  <h3 className="text-lg font-bold text-slate-100">Créer un compte TIC Unlock</h3>
                   <p className="text-xs text-slate-400">
                     Sélectionnez votre profil d'utilisation pour adapter votre tarification et vos outils.
                   </p>
@@ -490,9 +490,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder={
                       mode === 'admin'
-                        ? 'asthedio1@gmail.com ou responsable@nextgenunlockgsm.pro'
+                        ? 'asthedio1@gmail.com ou responsable@ticunlock.pro'
                         : selectedRole === 'technician'
-                        ? 'atelier@nextgengsm.pro'
+                        ? 'atelier@ticunlock.pro'
                         : 'client@gmail.com'
                     }
                     className="w-full pl-10 pr-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition-colors"

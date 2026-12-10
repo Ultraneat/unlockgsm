@@ -412,7 +412,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                         setPromoCodeInput(e.target.value.toUpperCase());
                         setPromoError(null);
                       }}
-                      placeholder="Ex: NEXTGEN2026, ATELIER10..."
+                      placeholder="Ex: TIC2026, ATELIER10..."
                       className="w-full pl-3 pr-3 py-2 bg-slate-900 border border-slate-700/80 focus:border-amber-500 rounded-xl text-slate-100 text-xs font-['JetBrains_Mono'] uppercase tracking-wider focus:outline-none"
                     />
                   </div>

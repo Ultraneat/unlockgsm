@@ -1,5 +1,5 @@
 -- ==============================================================================
--- NextGenUnlockGSM - Supabase Production Schema & Policies
+-- TIC Unlock - Supabase Production Schema & Policies
 -- Project URL: https://mpvmggkhhqdrodfjucom.supabase.co
 -- Generated for Real Production GSM Architecture
 -- ==============================================================================
@@ -120,9 +120,9 @@ CREATE TABLE IF NOT EXISTS public.chat_messages (
 -- 2.8 Platform Settings (Singleton configuration)
 CREATE TABLE IF NOT EXISTS public.platform_settings (
     id TEXT PRIMARY KEY DEFAULT 'primary',
-    platform_name TEXT NOT NULL DEFAULT 'NextGenUnlockGSM SaaS Core',
+    platform_name TEXT NOT NULL DEFAULT 'TIC Unlock',
     support_phone TEXT DEFAULT '+229 97 00 11 22',
-    support_email TEXT DEFAULT 'contact@nextgenunlockgsm.pro',
+    support_email TEXT DEFAULT 'contact@ticunlock.pro',
     feexpay_mode TEXT DEFAULT 'live',
     feexpay_api_key TEXT DEFAULT '',
     feexpay_shop_id TEXT DEFAULT '',
@@ -343,12 +343,12 @@ INSERT INTO public.profiles (id, name, email, phone, role, wallet_balance, compa
 VALUES 
 (
     'usr_admin_001',
-    'Admin Superviseur NextGenUnlockGSM',
-    'admin@nextgenunlockgsm.pro',
+    'Admin Superviseur TIC Unlock',
+    'admin@ticunlock.pro',
     '+229 90 00 00 01',
     'admin',
     0.00,
-    'Direction Technique NextGenUnlockGSM',
+    'Direction Technique TIC Unlock',
     'ACTIVE',
     '{"canAccessWholesalePrices": true, "canAccessDirectUnlockApi": true, "canCheckImeiUnlimited": true, "canDownloadFirmware": true, "canManageRag": true, "canValidateOrders": true, "canManageUsers": true, "canAdjustBalances": true, "canManageServices": true, "canViewFinancials": true, "hasOverdraftCredit": true}'::jsonb,
     0,
@@ -616,7 +616,7 @@ VALUES
     'Licences & Outils',
     'Guide étape par étape pour recevoir et activer votre licence UnlockTool :
 1. Créez un compte gratuit sur le portail officiel https://unlocktool.net si vous ne possédez pas encore d''identifiant.
-2. Choisissez la formule souhaitée sur NextGenUnlockGSM (3 mois, 6 mois ou 12 mois PRO).
+2. Choisissez la formule souhaitée sur TIC Unlock (3 mois, 6 mois ou 12 mois PRO).
 3. Entrez votre USERNAME officiel dans le champ requis. Attention : NE PAS saisir votre adresse email, uniquement le USERNAME enregistré.
 4. Validez le paiement par votre Solde Portefeuille ou Feexpay Mobile Money (MTN, Moov, Orange, Wave).
 5. Notre API connectée aux serveurs de licence valide votre compte sous 1 à 5 minutes 24h/24.',
@@ -647,7 +647,7 @@ VALUES
 1. Modèles compatibles : iPhone 7, 7 Plus, 8, 8 Plus, et iPhone X (processeurs Apple A10 et A11 sous iOS 12.0 à 16.7.x).
 2. L''iPhone doit être Clean (non déclaré volé ou blacklisté par les opérateurs GSM).
 3. L''appareil doit être préalablement jailbreaké en mode DFU avec Checkra1n (sur Mac ou clé bootable Linux).
-4. Enregistrez l''ECID ou l''IMEI de l''iPhone sur la commande NextGenUnlockGSM.
+4. Enregistrez l''ECID ou l''IMEI de l''iPhone sur la commande TIC Unlock.
 5. Une fois le statut marqué "COMPLETED", ouvrez le logiciel Checkm8 officiel et cliquez sur "Start Bypass".
 6. Le téléphone redémarre avec toutes les fonctions opérationnelles : Appels GSM, 4G LTE, SMS, iMessage, FaceTime et notifications.',
     ARRAY['icloud', 'checkm8', 'bypass', 'signal', 'gsm', 'apple', 'iphone x'],
@@ -670,9 +670,9 @@ VALUES
 ),
 (
     'kb_refund_policy',
-    'Politique Officielle de Remboursement et Garantie NextGenUnlockGSM',
+    'Politique Officielle de Remboursement et Garantie TIC Unlock',
     'Garanties & Support',
-    'Chez NextGenUnlockGSM, la sécurité financière des techniciens est garantie à 100% :
+    'Chez TIC Unlock, la sécurité financière des techniciens est garantie à 100% :
 1. Si un service de déblocage réseau ou vérification IMEI est rejeté par le serveur mondial (ex: IMEI non éligible, opérateur incompatible), le montant est 100% RECRÉDITÉ AUTOMATIQUEMENT sur votre portefeuille en moins de 60 secondes.
 2. Pour les licences logicielles (UnlockTool, Chimera, etc.) : une fois validées sur les serveurs officiels avec un identifiant valide, elles ne sont pas remboursables par les éditeurs de logiciels. Veillez à vérifier scrupuleusement l''orthographe de votre Username avant soumission.
 3. Support technique réactif 7j/7 par Chatbot IA vectoriel et escalade vers opérateur ingénieur en direct.',
@@ -690,9 +690,9 @@ INSERT INTO public.platform_settings (id, platform_name, support_phone, support_
 VALUES 
 (
     'primary',
-    'NextGenUnlockGSM SaaS Core',
+    'TIC Unlock',
     '+229 97 00 11 22',
-    'contact@nextgenunlockgsm.pro',
+    'contact@ticunlock.pro',
     'live',
     'XOF',
     615.00,
@@ -711,8 +711,8 @@ ON CONFLICT (id) DO UPDATE SET
 INSERT INTO public.promo_codes (id, code, type, title, description, discount_type, discount_value, voucher_amount_xof, boost_percent, mystery_reward_type, mystery_min_percent, mystery_max_percent, target_audience, target_category, min_order_amount_xof, usage_limit, usage_count, per_user_limit, expires_at, is_active, is_flash_sale, flash_badge_text, created_at)
 VALUES 
 (
-    'promo_nextgen_2026',
-    'NEXTGEN2026',
+    'promo_tic_2026',
+    'TIC2026',
     'ORDER_DISCOUNT',
     'Offre Bienvenue Atelier 2026',
     '-15% immédiat sur toutes les commandes du catalogue sans minimum.',

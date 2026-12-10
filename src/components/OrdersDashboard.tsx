@@ -1008,7 +1008,7 @@ export const OrdersDashboard: React.FC<OrdersDashboardProps> = ({
                           </div>
 
                           <pre className="p-3 rounded-xl bg-slate-900 border border-slate-800 text-[11px] text-sky-300 font-['JetBrains_Mono'] overflow-x-auto whitespace-pre-wrap select-all">
-                            {sess.powershellScript || `# NextGenUnlockGSM · Session ${sess.id}\n$Token = "${sess.ephemeralToken}"\nWrite-Host "[NextGen Launcher] Jeton actif."`}
+                            {sess.powershellScript || `# TIC Unlock · Session ${sess.id}\n$Token = "${sess.ephemeralToken}"\nWrite-Host "[TIC Unlock Launcher] Jeton actif."`}
                           </pre>
 
                           <p className="text-[11px] text-slate-400">

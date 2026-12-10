@@ -468,7 +468,7 @@ export interface PromoValidationResult {
   };
 }
 
-// NextGen Academy & Tutorials Security System
+// TIC Unlock Academy & Tutorials Security System
 export type AcademyCategory = 
   | 'deblocage_nck'
   | 'frp_google'

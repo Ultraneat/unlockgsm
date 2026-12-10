@@ -1,5 +1,5 @@
 /**
- * GHOST NEURAL TRANSLATION ENGINE (NextGenUnlockGSM 2026)
+ * GHOST NEURAL TRANSLATION ENGINE (TIC Unlock 2026)
  * - 100% Comprehensive Coverage: Translates all UI components, dashboards, modals & dynamic text
  * - Zero Banner / Zero Iframe: Completely invisible and native to React
  * - Instant In-Memory Cache + LocalStorage Dynamic Neural Fallback

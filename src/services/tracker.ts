@@ -25,7 +25,7 @@ const PAGE_LABELS: Record<string, string> = {
   client_rentals: 'Espace Client — Location de Licences',
   tech_rentals: 'Atelier PRO — Location de Licences',
   manager_rentals: 'Staff — Location de Licences',
-  academy: 'NextGen Academy (Cours PDF)',
+  academy: 'TIC Unlock Academy (Cours PDF)',
   tutorials: 'Guide & Tutoriels Pas à Pas',
   profile: 'Profil & Coordonnées',
 };

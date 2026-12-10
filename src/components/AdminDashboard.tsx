@@ -2323,7 +2323,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       )}
 
       {/* ========================================================================= */}
-      {/* SUBTAB: NEXTGEN ACADEMY & TUTORIALS MANAGER */}
+      {/* SUBTAB: TIC UNLOCK ACADEMY & TUTORIALS MANAGER */}
       {/* ========================================================================= */}
       {currentSubTab === 'admin_academy' && (
         <AdminAcademyManager />

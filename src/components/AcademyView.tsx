@@ -157,7 +157,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
           <div className="space-y-2 max-w-2xl">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-extrabold bg-amber-500/10 text-amber-400 border border-amber-500/30">
               <Sparkles className="w-3.5 h-3.5" />
-              <span>NEXTGEN GSM ACADEMY 2026</span>
+              <span>TIC UNLOCK ACADEMY 2026</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
               Centre de Formation & Tutoriels Sécurisés
@@ -267,7 +267,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
       {loading ? (
         <div className="py-20 text-center text-slate-400 space-y-3">
           <div className="w-8 h-8 border-2 border-amber-500 border-t-transparent rounded-full animate-spin mx-auto" />
-          <p className="text-xs">Chargement du catalogue NextGen Academy...</p>
+          <p className="text-xs">Chargement du catalogue TIC Unlock Academy...</p>
         </div>
       ) : filteredTutorials.length === 0 ? (
         <div className="bg-slate-900/50 border border-slate-800 rounded-2xl p-12 text-center text-slate-400 space-y-3">
@@ -386,7 +386,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
             <div className="text-center space-y-2">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-extrabold bg-amber-500/10 text-amber-400 border border-amber-500/30">
                 <Crown className="w-4 h-4" />
-                <span>FORMULES D'ABONNEMENT NEXTGEN ACADEMY</span>
+                <span>FORMULES D'ABONNEMENT TIC UNLOCK ACADEMY</span>
               </div>
               <h2 className="text-2xl font-black text-white">
                 Débloquez 100% des Cours & Tutoriels

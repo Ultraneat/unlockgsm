@@ -115,7 +115,7 @@ export const RAW_TUTORIAL_GUIDES: RawTutorialGuide[] = [
       },
       {
         stepNumber: 3,
-        title: 'Installer NextGenUnlockGSM en Application (PWA)',
+        title: 'Installer TIC Unlock en Application (PWA)',
         actionInstruction:
           'Lorsque la bannière d’installation apparaît en haut (ou via « Ajouter à l’écran d’accueil » dans votre navigateur), cliquez sur « Installer ».',
         explanation:
@@ -479,20 +479,20 @@ export const RAW_TUTORIAL_GUIDES: RawTutorialGuide[] = [
     categoryLabel: 'Academy & Conseiller',
     level: 'Utile',
     duration: '2 min',
-    title: 'Utiliser NextGen Academy (PDF & Forfaits) et le Conseiller 24/7',
+    title: 'Utiliser TIC Unlock Academy (PDF & Forfaits) et le Conseiller 24/7',
     summary:
       'Consultez des formations PDF dans la liseuse sécurisée ou posez toute question sur le site et votre compte au Conseiller intelligent 24/7.',
     targetTab: 'client_support',
     actionButtonLabel: 'Ouvrir l’Aide 24/7',
     visualScene: 'academy_support',
     illustrativeImage: 'clientHeroImg',
-    illustrativeCaption: 'Cours PDF sécurisés NextGen Academy et Conseiller intégré disponible 24h/24',
+    illustrativeCaption: 'Cours PDF sécurisés TIC Unlock Academy et Conseiller intégré disponible 24h/24',
     steps: [
       {
         stepNumber: 1,
-        title: 'Lire les cours PDF dans NextGen Academy',
+        title: 'Lire les cours PDF dans TIC Unlock Academy',
         actionInstruction:
-          'Ouvrez « NextGen Academy » dans le menu latéral, choisissez un tutoriel et cliquez sur « Lire le Cours ».',
+          'Ouvrez « TIC Unlock Academy » dans le menu latéral, choisissez un tutoriel et cliquez sur « Lire le Cours ».',
         explanation:
           'Les guides gratuits s’ouvrent immédiatement dans la liseuse intégrée sécurisée. Les modules Premium sont débloqués en souscrivant un forfait Academy directement depuis votre Solde.',
         tip: 'Utilisez les filtres par niveau (Débutant, Intermédiaire, Expert) pour progresser à votre rythme.',
@@ -533,7 +533,7 @@ export const RAW_TUTORIAL_GUIDES: RawTutorialGuide[] = [
     duration: '1 min',
     title: 'Maîtriser l’Interface Globale, Langues, Devises & App Atelier PWA',
     summary:
-      'Passez instantanément entre XOF et USD pour vos devis comptoir, changez la langue du poste et installez NextGenUnlockGSM sur PC ou tablette.',
+      'Passez instantanément entre XOF et USD pour vos devis comptoir, changez la langue du poste et installez TIC Unlock sur PC ou tablette.',
     targetTab: 'home',
     actionButtonLabel: 'Aller à l’Accueil Global',
     visualScene: 'interface_home_pwa',
@@ -915,7 +915,7 @@ export const RAW_TUTORIAL_GUIDES: RawTutorialGuide[] = [
     categoryLabel: 'Academy & Conseiller IA',
     level: 'Expert',
     duration: '2 min',
-    title: 'NextGen Academy PRO, Conseiller Atelier 24/7 & Support Ingénieur',
+    title: 'TIC Unlock Academy PRO, Conseiller Atelier 24/7 & Support Ingénieur',
     summary:
       'Perfectionnez votre équipe avec les formations PDF avancées et utilisez le Conseiller 24/7 intégré pour diagnostics, prix et commandes.',
     targetTab: 'tech_assistant',
@@ -926,13 +926,13 @@ export const RAW_TUTORIAL_GUIDES: RawTutorialGuide[] = [
     steps: [
       {
         stepNumber: 1,
-        title: 'Former votre équipe avec NextGen Academy',
+        title: 'Former votre équipe avec TIC Unlock Academy',
         actionInstruction:
-          'Ouvrez « NextGen Academy » dans le menu latéral pour accéder aux modules avancés (EDL, ISP, Micro-soudure, iCloud, FRP).',
+          'Ouvrez « TIC Unlock Academy » dans le menu latéral pour accéder aux modules avancés (EDL, ISP, Micro-soudure, iCloud, FRP).',
         explanation:
           'Les cours gratuits sont ouverts directement et les modules certifiés sont accessibles via un forfait Academy réglé sur votre Solde Atelier PRO.',
         tip: 'La liseuse sécurisée permet de consulter les fiches directement au poste de réparation.',
-        calloutTargetLabel: 'Modules NextGen Academy PRO',
+        calloutTargetLabel: 'Modules TIC Unlock Academy PRO',
       },
       {
         stepNumber: 2,

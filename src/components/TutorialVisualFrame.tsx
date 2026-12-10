@@ -137,7 +137,7 @@ export const TutorialVisualFrame: React.FC<TutorialVisualFrameProps> = ({
       case 'tech_edl_ai':
         return 'Atelier PRO · Schémas EDL, ISP & Drivers USB';
       case 'tech_academy_ai':
-        return 'Atelier PRO · NextGen Academy & Conseiller 24/7';
+        return 'Atelier PRO · TIC Unlock Academy & Conseiller 24/7';
       case 'rental_client_flow':
         return 'Location Express · Catalogue, Modes & Durées (10m–7j)';
       case 'rental_tech_flow':
@@ -617,7 +617,7 @@ export const TutorialVisualFrame: React.FC<TutorialVisualFrameProps> = ({
               <div className="flex items-center gap-2.5 min-w-0">
                 <GraduationCap className="w-4 h-4 text-amber-400 shrink-0" />
                 <div className="min-w-0">
-                  <div className="text-[11px] font-bold text-slate-100 truncate">NextGen Academy · Cours PDF</div>
+                  <div className="text-[11px] font-bold text-slate-100 truncate">TIC Unlock Academy · Cours PDF</div>
                   <div className="text-[10px] text-slate-400 truncate">Guides illustrés prêts à télécharger</div>
                 </div>
               </div>
@@ -999,7 +999,7 @@ export const TutorialVisualFrame: React.FC<TutorialVisualFrameProps> = ({
               <div className="flex items-center gap-2.5 min-w-0">
                 <GraduationCap className="w-4 h-4 text-amber-400 shrink-0" />
                 <div className="min-w-0">
-                  <div className="text-[11px] font-bold text-slate-100 truncate">NextGen Academy · Modules PRO</div>
+                  <div className="text-[11px] font-bold text-slate-100 truncate">TIC Unlock Academy · Modules PRO</div>
                   <div className="text-[10px] text-slate-400 truncate">EDL, ISP Pinout, iCloud & Micro-soudure PDF</div>
                 </div>
               </div>

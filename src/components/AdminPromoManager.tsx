@@ -579,7 +579,7 @@ export const AdminPromoManager: React.FC<AdminPromoManagerProps> = ({
             <div className="flex items-center gap-2 mb-2">
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center gap-1">
                 <Flame className="w-3 h-3 text-amber-400 animate-pulse" />
-                Moteur NextGen Promos & Vouchers 2026
+                Moteur TIC Unlock Promos & Vouchers 2026
               </span>
               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center gap-1">
                 <ShieldCheck className="w-3 h-3" /> Supabase Synchronisé
@@ -1796,7 +1796,7 @@ export const AdminPromoManager: React.FC<AdminPromoManagerProps> = ({
                         required
                         value={formCode}
                         onChange={e => setFormCode(e.target.value.toUpperCase().replace(/\s+/g, ''))}
-                        placeholder="EX: NEXTGEN2026, ATELIER-PRO"
+                        placeholder="EX: TIC2026, ATELIER-PRO"
                         className="w-full px-3 py-2 text-sm rounded-xl bg-slate-950 border border-slate-800 text-amber-400 font-black font-['JetBrains_Mono'] tracking-wider uppercase focus:border-amber-500 focus:outline-none"
                       />
                     </div>

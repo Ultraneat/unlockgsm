@@ -822,7 +822,7 @@ async function persistTransactionToSupabase(t: Transaction) {
       payment_method: t.payment_method || null,
       crypto_amount_usd: typeof t.crypto_amount_usd === 'number' ? t.crypto_amount_usd : null,
       status: validStatus,
-      description: t.description || 'Transaction NextGenUnlockGSM',
+      description: t.description || 'Transaction TIC Unlock',
       created_at: t.created_at || new Date().toISOString(),
     };
     const { error } = await supabaseAdmin.from('transactions').upsert(row, { onConflict: 'id' });
@@ -1646,9 +1646,22 @@ async function hydrateFromSupabase() {
       const { data } = await supabaseAdmin.from('platform_settings').select('*').eq('id', 'primary').limit(1);
       if (data && data.length > 0) {
         const s = data[0];
-        platformSettings.platformName = s.platform_name || platformSettings.platformName;
+        let migratedBrandSettings = false;
+        const rawPlatformName = String(s.platform_name || '').trim();
+        if (!rawPlatformName || /nextgen/i.test(rawPlatformName)) {
+          platformSettings.platformName = 'TIC Unlock';
+          if (rawPlatformName) migratedBrandSettings = true;
+        } else {
+          platformSettings.platformName = rawPlatformName;
+        }
         platformSettings.supportPhone = s.support_phone || platformSettings.supportPhone;
-        platformSettings.supportEmail = s.support_email || platformSettings.supportEmail;
+        const rawSupportEmail = String(s.support_email || '').trim();
+        if (rawSupportEmail && /nextgen/i.test(rawSupportEmail)) {
+          platformSettings.supportEmail = 'contact@ticunlock.pro';
+          migratedBrandSettings = true;
+        } else {
+          platformSettings.supportEmail = rawSupportEmail || platformSettings.supportEmail;
+        }
         platformSettings.feexpayMode = s.feexpay_mode || platformSettings.feexpayMode;
         platformSettings.feexpayApiKey = s.feexpay_api_key ?? platformSettings.feexpayApiKey;
         platformSettings.feexpayShopId = s.feexpay_shop_id ?? platformSettings.feexpayShopId;
@@ -1671,6 +1684,13 @@ async function hydrateFromSupabase() {
             ...DEFAULT_ADVANTAGE_SETTINGS,
             ...s.advantage_settings,
           };
+          if (platformSettings.advantageSettings.behavioralDropoffCouponCode?.toUpperCase() === 'NEXTGEN2026') {
+            platformSettings.advantageSettings.behavioralDropoffCouponCode = 'TIC2026';
+            migratedBrandSettings = true;
+          }
+        }
+        if (migratedBrandSettings) {
+          persistPlatformSettingsToSupabase().catch(() => {});
         }
       }
     }
@@ -2442,8 +2462,8 @@ async function hydrateFromSupabase() {
       const creds = slot?.encryptedSecretPayload ? decryptVaultCredential(slot.encryptedSecretPayload) : null;
       const isUsb = s.accessMode === 'CLOUD_USB_BRIDGE';
       const fallbackScript = isUsb
-        ? `# NextGenUnlockGSM · Relais USB Cloud Session ${s.id}\n$Token = "${s.ephemeralToken}"\n$NodeHost = "${slot?.bridgeHostLabel || 'Relay-BJ-Node01'}"\nWrite-Host "[NextGen USB Bridge] Tunnel chiffre ouvert vers $NodeHost pour ${s.softwareName}..." -ForegroundColor Cyan\n# Connectez votre telephone en mode EDL / BROM / MTP sur le port USB local.`
-        : `# NextGenUnlockGSM · Session Pool Direct ${s.id}\n$Token = "${s.ephemeralToken}"\n$AccountId = "${creds?.username || slot?.maskedLoginHint || 'pool-account'}"\nWrite-Host "[NextGen Launcher] Verification OK. Demarrage ${offer?.brand || s.softwareName}..." -ForegroundColor Cyan\nWrite-Host "Identifiant assigne : $AccountId | Jeton : $Token" -ForegroundColor Yellow`;
+        ? `# TIC Unlock · Relais USB Cloud Session ${s.id}\n$Token = "${s.ephemeralToken}"\n$NodeHost = "${slot?.bridgeHostLabel || 'Relay-BJ-Node01'}"\nWrite-Host "[TIC Unlock USB Bridge] Tunnel chiffre ouvert vers $NodeHost pour ${s.softwareName}..." -ForegroundColor Cyan\n# Connectez votre telephone en mode EDL / BROM / MTP sur le port USB local.`
+        : `# TIC Unlock · Session Pool Direct ${s.id}\n$Token = "${s.ephemeralToken}"\n$AccountId = "${creds?.username || slot?.maskedLoginHint || 'pool-account'}"\nWrite-Host "[TIC Unlock Launcher] Verification OK. Demarrage ${offer?.brand || s.softwareName}..." -ForegroundColor Cyan\nWrite-Host "Identifiant assigne : $AccountId | Jeton : $Token" -ForegroundColor Yellow`;
       return {
         ...s,
         connectionOption: s.connectionOption || 'OPTION_B_CREDENTIALS',
@@ -2602,7 +2622,7 @@ const TECHNICIAN_TOOLS = [
   },
   {
     id: 'tool_apple_ramdisk',
-    title: 'NextGen iRamdisk iOS 15 - 18.2 A8-A11 SSH Ramdisk',
+    title: 'TIC Unlock iRamdisk iOS 15 - 18.2 A8-A11 SSH Ramdisk',
     category: 'APPLE_RAMDISK',
     size: '185 MB',
     version: 'v3.2',
@@ -2739,7 +2759,7 @@ async function startServer() {
 
   // Health check & Public Live Catalog/Order Stats
   app.get('/api/health', (_req, res) => {
-    res.json({ status: 'ok', server: 'NextGenUnlockGSM Core API', uptime: process.uptime() });
+    res.json({ status: 'ok', server: 'TIC Unlock Core API', uptime: process.uptime() });
   });
 
   // CLOUDFLARE R2 STORAGE & AUTO-COMPRESSION ROUTES
@@ -2967,7 +2987,7 @@ async function startServer() {
           duration_minutes: Number(tut.duration_minutes || 20),
           file_size_mb: Number(tut.file_size_mb || 5.0),
           views_count: Number(tut.views_count || 0),
-          author_name: tut.author_name || 'NextGen GSM Academy',
+          author_name: tut.author_name || 'TIC Unlock Academy',
           created_at: tut.created_at || new Date().toISOString(),
           updated_at: new Date().toISOString(),
         };
@@ -4223,7 +4243,7 @@ async function startServer() {
 
     const filename = `${item.brand}_${item.model_code || item.id}_${item.category}.txt`.replace(/[\s\/]/g, '_');
     const technicalReport = `========================================================================
-NEXTGEN UNLOCK GSM - FICHE TECHNIQUE D'ATELIER & SCHÉMATHEQUE OFFICIELLE
+TIC UNLOCK - FICHE TECHNIQUE D'ATELIER & SCHÉMATHEQUE OFFICIELLE
 ========================================================================
 Modèle        : ${item.brand} ${item.model_name} (${item.model_code})
 Processeur    : ${item.chipset} [${item.chipset_type}]
@@ -4249,7 +4269,7 @@ ${(item.testpoints || []).map(tp => `* [${tp.label}] (X:${tp.x}%, Y:${tp.y}%) ->
 - Pilote USB Requis: Qualcomm HS-USB QDLoader 9008 WHQL / MTK Universal VCOM Filter
 
 ========================================================================
-Généré par NextGenUnlockGSM Serveur d'Atelier Automatisé - 24h/24
+Généré par TIC Unlock Serveur d'Atelier Automatisé - 24h/24
 Support d'urgence WhatsApp & Supervision : ${platformSettings.supportPhone}
 ========================================================================
 `;
@@ -4820,7 +4840,7 @@ Date Audit      : ${dateStr}`;
           };
         } else if (service.category === 'ICLOUD') {
           orderToComplete.result_data = {
-            activation_url: 'https://nextgengsm.pro/tools/icloud-activator',
+            activation_url: 'https://ticunlock.pro/tools/icloud-activator',
             instructions: 'Jeton d\'activation Apple généré. Branchez l\'appareil en mode DFU/Ramdisk pour finaliser l\'activation untethered.',
           };
         } else {
@@ -5766,7 +5786,7 @@ Date Audit      : ${dateStr}`;
     {
       id: 'overview',
       category: 'PRESENTATION_SITE',
-      title: 'Présentation & Fonctionnalités de NextGenUnlockGSM',
+      title: 'Présentation & Fonctionnalités de TIC Unlock',
       synonyms: [
         'comment ca marche', 'comment fonctionne', 'comment ca fonctionne', 'fonctionnalites', 'fonctionnalite',
         'presentation du site', 'presentez le site', 'qui etes vous', 'c est quoi ce site', 'que proposez vous',
@@ -5775,7 +5795,7 @@ Date Audit      : ${dateStr}`;
       template: (u) => {
         const bonusPercent = typeof platformSettings.cryptoBonusPercent === 'number' ? platformSettings.cryptoBonusPercent : 3;
         const bonusText = bonusPercent > 0 ? ` avec +${bonusPercent}% de bonus offert` : '';
-        return `Bonjour et chaleureuse bienvenue sur **NextGenUnlockGSM 2026** ${u ? `**${u.name}**` : ''} !\n\nNous sommes le hub international de référence dédié aux techniciens, ateliers de réparation et particuliers pour toutes les interventions GSM certifiées d'origine :\n\n1. **Déblocage Réseau Officiel Constructeur (NCK / FOTA)** : Déverrouillage permanent tout opérateur mondial (Samsung, ZTE, Xiaomi, Motorola, etc.) sans perte de garantie.\n2. **Licences Logicielles d'Atelier Officielles** : Activations instantanées en direct (*UnlockTool, Chimera Tool, SamFw, Pandora, Octoplus*).\n3. **Schémathèque Technique & TestPoints EDL 9008** : Plus de 350 schémas haute résolution et pinouts pour cartes mères Qualcomm, MediaTek, Unisoc et Exynos.\n4. **Sécurité & Paiements Multi-Canaux** : Portefeuille prépayé sécurisé par Mobile Money (MTN, Moov, Orange, Wave, Carte Bancaire via Feexpay) et **Crypto Web3 USDT (Trust Wallet)${bonusText}** et remboursement intégral automatique si un code n'est pas trouvé.\n\nSur quel aspect particulier souhaitez-vous être accompagné(e) en priorité ?`;
+        return `Bonjour et chaleureuse bienvenue sur **TIC Unlock 2026** ${u ? `**${u.name}**` : ''} !\n\nNous sommes le hub international de référence dédié aux techniciens, ateliers de réparation et particuliers pour toutes les interventions GSM certifiées d'origine :\n\n1. **Déblocage Réseau Officiel Constructeur (NCK / FOTA)** : Déverrouillage permanent tout opérateur mondial (Samsung, ZTE, Xiaomi, Motorola, etc.) sans perte de garantie.\n2. **Licences Logicielles d'Atelier Officielles** : Activations instantanées en direct (*UnlockTool, Chimera Tool, SamFw, Pandora, Octoplus*).\n3. **Schémathèque Technique & TestPoints EDL 9008** : Plus de 350 schémas haute résolution et pinouts pour cartes mères Qualcomm, MediaTek, Unisoc et Exynos.\n4. **Sécurité & Paiements Multi-Canaux** : Portefeuille prépayé sécurisé par Mobile Money (MTN, Moov, Orange, Wave, Carte Bancaire via Feexpay) et **Crypto Web3 USDT (Trust Wallet)${bonusText}** et remboursement intégral automatique si un code n'est pas trouvé.\n\nSur quel aspect particulier souhaitez-vous être accompagné(e) en priorité ?`;
       },
       chips: [
         "🔓 Débloquer un Téléphone par IMEI",
@@ -5854,7 +5874,7 @@ Date Audit      : ${dateStr}`;
         'garantie', 'remboursement', 'politique de remboursement', 'si le code ne marche pas', 'remboursement 100',
         'code rejete', 'not found remboursement', 'est ce que je suis rembourse', 'securite paiement'
       ],
-      template: (_u) => `Bonjour cher client.\n\nChez **NextGenUnlockGSM 2026**, votre investissement est protégé par une **Garantie Contractuelle 100% Remboursé** :\n\n- Si le serveur constructeur répond **"NOT FOUND"** ou si le code de déblocage n'est pas disponible pour votre IMEI, votre portefeuille est **automatiquement et intégralement recrédité** à la seconde près, sans aucune retenue de frais.\n- Si un code fourni est contesté, notre équipe vérifie la vidéo d'essai sous 24h et procède au recrédit immédiat.\n- Vos fonds restent disponibles sur votre solde pour d'autres opérations ou peuvent faire l'objet d'un virement de retour selon nos conditions générales de service.`,
+      template: (_u) => `Bonjour cher client.\n\nChez **TIC Unlock 2026**, votre investissement est protégé par une **Garantie Contractuelle 100% Remboursé** :\n\n- Si le serveur constructeur répond **"NOT FOUND"** ou si le code de déblocage n'est pas disponible pour votre IMEI, votre portefeuille est **automatiquement et intégralement recrédité** à la seconde près, sans aucune retenue de frais.\n- Si un code fourni est contesté, notre équipe vérifie la vidéo d'essai sous 24h et procède au recrédit immédiat.\n- Vos fonds restent disponibles sur votre solde pour d'autres opérations ou peuvent faire l'objet d'un virement de retour selon nos conditions générales de service.`,
       chips: [
         "🛡️ Consulter les Conditions Générales",
         "💳 Consulter mon Solde Disponible",
@@ -6367,9 +6387,9 @@ Date Audit      : ${dateStr}`;
       },
       {
         id: 'kb_site_sync_tools',
-        title: 'Schémathèque EDL, NextGen Academy, Langues & App PWA (Auto-Sync)',
+        title: 'Schémathèque EDL, TIC Unlock Academy, Langues & App PWA (Auto-Sync)',
         category: 'SITE_A_TO_Z',
-        content: `Schémathèque (${schematicsDatabase.length}+ ressources EDL/BROM/ISP/Drivers) : ${platformSettings.free_edl_downloads_per_month ?? 1} schéma gratuit/mois puis ${platformSettings.edl_download_price_xof ?? 150} XOF (illimité gratuit pour Techniciens PRO). NextGen Academy : ${platformAcademyTutorials.length} cours PDF sécurisés. Langues : FR, EN, ES, PT, AR. Devises : XOF / USD. Installable en PWA.`,
+        content: `Schémathèque (${schematicsDatabase.length}+ ressources EDL/BROM/ISP/Drivers) : ${platformSettings.free_edl_downloads_per_month ?? 1} schéma gratuit/mois puis ${platformSettings.edl_download_price_xof ?? 150} XOF (illimité gratuit pour Techniciens PRO). TIC Unlock Academy : ${platformAcademyTutorials.length} cours PDF sécurisés. Langues : FR, EN, ES, PT, AR. Devises : XOF / USD. Installable en PWA.`,
         tags: ['schematheque', 'edl', 'academy', 'pwa', 'langues', 'devises'],
         synonyms: ['quota schematheque', 'installer application pwa', 'cours pdf academy'],
       },
@@ -7153,7 +7173,7 @@ Date Audit      : ${dateStr}`;
 
     const summary: RewardsSummary = {
       referral_code: user.referral_code || '',
-      referral_link: `${originHeader || 'https://nextgenunlockgsm.app'}/?ref=${encodeURIComponent(user.referral_code || '')}`,
+      referral_link: `${originHeader || 'https://ticunlock.app'}/?ref=${encodeURIComponent(user.referral_code || '')}`,
       referred_by_name: user.referred_by_name || null,
       referral_earnings_xof: user.referral_earnings_xof || 0,
       referrals_count: myReferrals.length,
@@ -7628,7 +7648,7 @@ Date Audit      : ${dateStr}`;
       amount_xof: plan.price_xof,
       provider: 'WALLET',
       payment_method: 'WALLET',
-      description: `Abonnement NextGen Academy - ${plan.title}`,
+      description: `Abonnement TIC Unlock Academy - ${plan.title}`,
       created_at: startDate.toISOString(),
       status: 'SUCCESSFUL',
       provider_reference: `SUB_${plan.id.toUpperCase()}_${Date.now()}`
@@ -8127,8 +8147,8 @@ Date Audit      : ${dateStr}`;
       const creds = slot?.encryptedSecretPayload ? decryptVaultCredential(slot.encryptedSecretPayload) : null;
       const isUsb = s.accessMode === 'CLOUD_USB_BRIDGE';
       const powershellScript = isUsb
-        ? `# NextGenUnlockGSM · Relais USB Cloud Session ${s.id}\n$Token = "${s.ephemeralToken}"\n$NodeHost = "${slot?.bridgeHostLabel || 'Relay-BJ-Node01'}"\nWrite-Host "[NextGen USB Bridge] Tunnel chiffre ouvert vers $NodeHost pour ${s.softwareName}..." -ForegroundColor Cyan\nWrite-Host "Jeton actif jusqu'a : ${s.endsAt || 'En cours'}" -ForegroundColor Green\n# Connectez votre telephone en mode EDL / BROM / MTP sur le port USB local.`
-        : `# NextGenUnlockGSM · Session Pool Direct ${s.id}\n$Token = "${s.ephemeralToken}"\n$AccountId = "${creds?.username || slot?.maskedLoginHint || 'pool-account'}"\nWrite-Host "[NextGen Launcher] Verification OK. Demarrage ${offer?.brand || s.softwareName}..." -ForegroundColor Cyan\nWrite-Host "Identifiant assigne : $AccountId | Jeton : $Token" -ForegroundColor Yellow`;
+        ? `# TIC Unlock · Relais USB Cloud Session ${s.id}\n$Token = "${s.ephemeralToken}"\n$NodeHost = "${slot?.bridgeHostLabel || 'Relay-BJ-Node01'}"\nWrite-Host "[TIC Unlock USB Bridge] Tunnel chiffre ouvert vers $NodeHost pour ${s.softwareName}..." -ForegroundColor Cyan\nWrite-Host "Jeton actif jusqu'a : ${s.endsAt || 'En cours'}" -ForegroundColor Green\n# Connectez votre telephone en mode EDL / BROM / MTP sur le port USB local.`
+        : `# TIC Unlock · Session Pool Direct ${s.id}\n$Token = "${s.ephemeralToken}"\n$AccountId = "${creds?.username || slot?.maskedLoginHint || 'pool-account'}"\nWrite-Host "[TIC Unlock Launcher] Verification OK. Demarrage ${offer?.brand || s.softwareName}..." -ForegroundColor Cyan\nWrite-Host "Identifiant assigne : $AccountId | Jeton : $Token" -ForegroundColor Yellow`;
 
       return {
         ...s,
@@ -8448,8 +8468,8 @@ Date Audit      : ${dateStr}`;
     sess.bridgeHostLabel = freeSlot.bridgeHostLabel || 'Relay-BJ-Node01';
     sess.powershellScript =
       sess.accessMode === 'CLOUD_USB_BRIDGE'
-        ? `# NextGenUnlockGSM · Relais USB Cloud Session ${sess.id}\n$Token = "${sess.ephemeralToken}"\n$NodeHost = "${sess.bridgeHostLabel}"\nWrite-Host "[NextGen USB Bridge] Tunnel chiffre ouvert vers $NodeHost pour ${sess.softwareName}..." -ForegroundColor Cyan\nWrite-Host "Jeton actif jusqu'a : ${endsIso}" -ForegroundColor Green\n# Connectez votre telephone en mode EDL / BROM / MTP sur le port USB local.`
-        : `# NextGenUnlockGSM · Session Pool Direct ${sess.id}\n$Token = "${sess.ephemeralToken}"\n$AccountId = "${creds?.username || freeSlot.maskedLoginHint || 'pool-account'}"\nWrite-Host "[NextGen Launcher] Verification OK. Demarrage ${offer?.brand || sess.softwareName}..." -ForegroundColor Cyan\nWrite-Host "Identifiant assigne : $AccountId | Jeton : $Token" -ForegroundColor Yellow`;
+        ? `# TIC Unlock · Relais USB Cloud Session ${sess.id}\n$Token = "${sess.ephemeralToken}"\n$NodeHost = "${sess.bridgeHostLabel}"\nWrite-Host "[TIC Unlock USB Bridge] Tunnel chiffre ouvert vers $NodeHost pour ${sess.softwareName}..." -ForegroundColor Cyan\nWrite-Host "Jeton actif jusqu'a : ${endsIso}" -ForegroundColor Green\n# Connectez votre telephone en mode EDL / BROM / MTP sur le port USB local.`
+        : `# TIC Unlock · Session Pool Direct ${sess.id}\n$Token = "${sess.ephemeralToken}"\n$AccountId = "${creds?.username || freeSlot.maskedLoginHint || 'pool-account'}"\nWrite-Host "[TIC Unlock Launcher] Verification OK. Demarrage ${offer?.brand || sess.softwareName}..." -ForegroundColor Cyan\nWrite-Host "Identifiant assigne : $AccountId | Jeton : $Token" -ForegroundColor Yellow`;
     sess.preflightChecked = true;
     sess.deviceFingerprintHash = fpHash;
     sess.startedAt = startedIso;
@@ -8609,8 +8629,8 @@ Date Audit      : ${dateStr}`;
 
     const scriptContent =
       sess.accessMode === 'CLOUD_USB_BRIDGE'
-        ? `# NextGenUnlockGSM · Relais USB Cloud Session ${sess.id}\n$Token = "${sess.ephemeralToken}"\n$NodeHost = "${slot?.bridgeHostLabel || 'Relay-BJ-Node01'}"\nWrite-Host "[NextGen USB Bridge] Tunnel chiffre ouvert vers $NodeHost pour ${sess.softwareName}..." -ForegroundColor Cyan\nWrite-Host "Jeton actif jusqu'a : ${sess.endsAt}" -ForegroundColor Green\n# Connectez votre telephone en mode EDL / BROM / MTP sur le port USB local.`
-        : `# NextGenUnlockGSM · Session Pool Direct ${sess.id}\n$Token = "${sess.ephemeralToken}"\n$AccountId = "${decrypted?.username || slot?.maskedLoginHint || 'pool-account'}"\nWrite-Host "[NextGen Launcher] Verification empreinte poste OK. Demarrage ${offer?.brand || sess.softwareName}..." -ForegroundColor Cyan\nWrite-Host "Identifiant assigne : $AccountId | Jeton : $Token" -ForegroundColor Yellow`;
+        ? `# TIC Unlock · Relais USB Cloud Session ${sess.id}\n$Token = "${sess.ephemeralToken}"\n$NodeHost = "${slot?.bridgeHostLabel || 'Relay-BJ-Node01'}"\nWrite-Host "[TIC Unlock USB Bridge] Tunnel chiffre ouvert vers $NodeHost pour ${sess.softwareName}..." -ForegroundColor Cyan\nWrite-Host "Jeton actif jusqu'a : ${sess.endsAt}" -ForegroundColor Green\n# Connectez votre telephone en mode EDL / BROM / MTP sur le port USB local.`
+        : `# TIC Unlock · Session Pool Direct ${sess.id}\n$Token = "${sess.ephemeralToken}"\n$AccountId = "${decrypted?.username || slot?.maskedLoginHint || 'pool-account'}"\nWrite-Host "[TIC Unlock Launcher] Verification empreinte poste OK. Demarrage ${offer?.brand || sess.softwareName}..." -ForegroundColor Cyan\nWrite-Host "Identifiant assigne : $AccountId | Jeton : $Token" -ForegroundColor Yellow`;
 
     res.json({
       success: true,
@@ -9413,7 +9433,7 @@ Date Audit      : ${dateStr}`;
       const botMsg: ChatSessionMessage = {
         id: `msg_ai_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
         sender: 'ai',
-        senderName: 'Conseiller NextGen 24/7',
+        senderName: 'Conseiller TIC Unlock 24/7',
         text: cleanReply,
         timestamp: replyTime,
         rag_used: result.rag_used,
@@ -9500,7 +9520,7 @@ Date Audit      : ${dateStr}`;
       session.updatedAt = nowIso;
     }
 
-    const handoverMsg = `Bonjour ${displayName} ! Votre discussion est désormais signalée en priorité à l'Administrateur et au support technique NextGenUnlockGSM${authUser ? ` (${authUser.email})` : ''}. Vous pouvez écrire votre précision ci-dessous : l'Administrateur voit votre fil en direct.`;
+    const handoverMsg = `Bonjour ${displayName} ! Votre discussion est désormais signalée en priorité à l'Administrateur et au support technique TIC Unlock${authUser ? ` (${authUser.email})` : ''}. Vous pouvez écrire votre précision ci-dessous : l'Administrateur voit votre fil en direct.`;
     session.messages.push({
       id: `msg_handover_${Date.now()}`,
       sender: 'system',
@@ -9703,7 +9723,7 @@ Date Audit      : ${dateStr}`;
     const adminMessage: ChatSessionMessage = {
       id: `msg_adm_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
       sender: 'admin_human',
-      senderName: staff.name || 'Administrateur NextGen',
+      senderName: staff.name || 'Administrateur TIC Unlock',
       text: cleanText,
       timestamp: nowIso,
       analyzed_into_kb: analysis.reusable,
@@ -10035,7 +10055,7 @@ Date Audit      : ${dateStr}`;
     if (page.includes('rental')) addInterest('Location de Licences (10m–7j)', 3);
     if (page.includes('software_licenses')) addInterest('Licences & Logiciels', 2);
     if (page.includes('schematics') || page.includes('downloads')) addInterest('Schémas & TestPoints EDL', 2);
-    if (page.includes('academy')) addInterest('NextGen Academy', 2);
+    if (page.includes('academy')) addInterest('TIC Unlock Academy', 2);
     if (page.includes('tutorials')) addInterest('Guides & Tutoriels', 1);
     if (page.includes('wallet')) addInterest('Recharge Portefeuille', 2);
 
@@ -10250,7 +10270,7 @@ Date Audit      : ${dateStr}`;
   };
 
   httpServer.on('listening', () => {
-    console.log(`Server NextGenUnlockGSM running at http://0.0.0.0:${PORT}`);
+    console.log(`Server TIC Unlock running at http://0.0.0.0:${PORT}`);
     hydrateFromSupabase().catch(err => {
       console.warn('[Supabase Initial Sync]', err?.message || err);
     });

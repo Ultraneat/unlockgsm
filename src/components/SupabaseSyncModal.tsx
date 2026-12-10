@@ -184,7 +184,7 @@ export const SupabaseSyncModal: React.FC<SupabaseSyncModalProps> = ({
     promo_codes: { label: 'promo_codes', desc: 'Codes promotionnels, coupons et Mystery Box GSM' },
     promo_redemptions: { label: 'promo_redemptions', desc: 'Historique d\'utilisation des codes promos & vouchers' },
     referral_logs: { label: 'referral_logs', desc: 'Suivi parrainages ambassadeurs & commissions reversées' },
-    academy_plans: { label: 'academy_plans', desc: 'Formules d\'abonnements aux cours NextGen Academy' },
+    academy_plans: { label: 'academy_plans', desc: 'Formules d\'abonnements aux cours TIC Unlock Academy' },
     academy_tutorials: { label: 'academy_tutorials', desc: 'Catalogue officiel des cours PDF & documents techniques' },
     academy_subscriptions: { label: 'academy_subscriptions', desc: 'Souscriptions actives et abonnements des membres' },
     software_licenses: { label: 'software_licenses', desc: 'Catalogue licences logicielles & coffre-fort clés numériques' },
@@ -268,7 +268,7 @@ export const SupabaseSyncModal: React.FC<SupabaseSyncModalProps> = ({
                 <span className="text-xs font-bold text-slate-200">Données Réelles GSM & RLS Sécurisées</span>
               </div>
               <p className="text-xs text-slate-400">
-                La plateforme NextGenUnlockGSM est configurée pour synchroniser toutes les licences officielles, commandes et transactions avec votre instance Supabase.
+                La plateforme TIC Unlock est configurée pour synchroniser toutes les licences officielles, commandes et transactions avec votre instance Supabase.
               </p>
             </div>
 
@@ -423,7 +423,7 @@ export const SupabaseSyncModal: React.FC<SupabaseSyncModalProps> = ({
         <div className="flex items-center justify-between px-6 py-3.5 border-t border-slate-800 bg-slate-950/60 text-xs text-slate-400">
           <div className="flex items-center gap-2">
             <Radio className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
-            <span>Serveur NextGenUnlockGSM connecté à Supabase</span>
+            <span>Serveur TIC Unlock connecté à Supabase</span>
           </div>
 
           <button

@@ -73,8 +73,8 @@ export const ChatBot: React.FC<ChatBotProps> = ({
 
     if (lang === 'en') {
       return isGuest
-        ? `Hello and warm welcome to **NextGenUnlockGSM 2026**! 👋\n\nI am your **Online Technical Advisor** developed by **Genius Box**.\nI have real-time knowledge of our entire platform: official **manufacturer unlocks**, workshop **software licenses** (UnlockTool, Chimera, etc.), our factory **schematics database**, and secure payments via **Mobile Money, Cards, and Web3 Crypto USDT ${bonusTag}**.\n\n*Note: You are currently browsing as a Guest. For inquiries regarding personal accounts or order status, I will guide you to sign in securely.*`
-        : `Hello **${user?.name}**! 👋\n\nGlad to assist you in your **NextGenUnlockGSM 2026** workspace.\nYour current role: **${
+        ? `Hello and warm welcome to **TIC Unlock 2026**! 👋\n\nI am your **Online Technical Advisor** developed by **Genius Box**.\nI have real-time knowledge of our entire platform: official **manufacturer unlocks**, workshop **software licenses** (UnlockTool, Chimera, etc.), our factory **schematics database**, and secure payments via **Mobile Money, Cards, and Web3 Crypto USDT ${bonusTag}**.\n\n*Note: You are currently browsing as a Guest. For inquiries regarding personal accounts or order status, I will guide you to sign in securely.*`
+        : `Hello **${user?.name}**! 👋\n\nGlad to assist you in your **TIC Unlock 2026** workspace.\nYour current role: **${
             user?.role === 'admin' 
               ? 'Super Administrator' 
               : user?.role === 'manager' 
@@ -86,24 +86,24 @@ export const ChatBot: React.FC<ChatBotProps> = ({
     }
     if (lang === 'es') {
       return isGuest
-        ? `¡Hola y bienvenido a **NextGenUnlockGSM 2026**! 👋\n\nSoy su **Asesor Técnico en Línea** desarrollado por **Genius Box**.\nConozco toda la plataforma: **desbloqueos oficiales de fabricantes**, **licencias de software de taller** (UnlockTool, Chimera, etc.), **esquemas de fábrica** y pagos seguros vía **Mobile Money, Tarjetas y Cripto USDT ${bonusTag}**.\n\n*Nota: Está en modo visitante invitado.*`
-        : `¡Hola **${user?.name}**! 👋\n\nUn placer asistirle en su espacio **NextGenUnlockGSM 2026**.\nRol: **${user?.role}** | Saldo disponible: **${(user?.wallet_balance || 0).toLocaleString()} XOF**.\n\n¿En qué puedo ayudarle hoy (recarga de saldo en MoMo/Cripto ${bonusTag}, licencias, IMEI)?`;
+        ? `¡Hola y bienvenido a **TIC Unlock 2026**! 👋\n\nSoy su **Asesor Técnico en Línea** desarrollado por **Genius Box**.\nConozco toda la plataforma: **desbloqueos oficiales de fabricantes**, **licencias de software de taller** (UnlockTool, Chimera, etc.), **esquemas de fábrica** y pagos seguros vía **Mobile Money, Tarjetas y Cripto USDT ${bonusTag}**.\n\n*Nota: Está en modo visitante invitado.*`
+        : `¡Hola **${user?.name}**! 👋\n\nUn placer asistirle en su espacio **TIC Unlock 2026**.\nRol: **${user?.role}** | Saldo disponible: **${(user?.wallet_balance || 0).toLocaleString()} XOF**.\n\n¿En qué puedo ayudarle hoy (recarga de saldo en MoMo/Cripto ${bonusTag}, licencias, IMEI)?`;
     }
     if (lang === 'pt') {
       return isGuest
-        ? `Olá e seja bem-vindo ao **NextGenUnlockGSM 2026**! 👋\n\nSou seu **Consultor Técnico Online** desenvolvido pela **Genius Box**.\nConheço toda a plataforma: **desbloqueios oficiais por IMEI**, **licenças de software de oficina** (UnlockTool, Chimera, etc.), **esquemas de fábrica** e pagamentos via **Mobile Money, Cartões e Cripto USDT ${bonusTag}**.\n\n*Nota: Você está como visitante convidado.*`
-        : `Olá **${user?.name}**! 👋\n\nPrazer em ajudá-lo no seu espaço **NextGenUnlockGSM 2026**.\nSaldo disponível: **${(user?.wallet_balance || 0).toLocaleString()} XOF**.\n\nComo posso ajudar hoje (recarga MoMo/Cripto ${bonusTag}, licenças, IMEI)?`;
+        ? `Olá e seja bem-vindo ao **TIC Unlock 2026**! 👋\n\nSou seu **Consultor Técnico Online** desenvolvido pela **Genius Box**.\nConheço toda a plataforma: **desbloqueios oficiais por IMEI**, **licenças de software de oficina** (UnlockTool, Chimera, etc.), **esquemas de fábrica** e pagamentos via **Mobile Money, Cartões e Cripto USDT ${bonusTag}**.\n\n*Nota: Você está como visitante convidado.*`
+        : `Olá **${user?.name}**! 👋\n\nPrazer em ajudá-lo no seu espaço **TIC Unlock 2026**.\nSaldo disponível: **${(user?.wallet_balance || 0).toLocaleString()} XOF**.\n\nComo posso ajudar hoje (recarga MoMo/Cripto ${bonusTag}, licenças, IMEI)?`;
     }
     if (lang === 'ar') {
       return isGuest
-        ? `مرحباً بكم في **NextGenUnlockGSM 2026**! 👋\n\nأنا **مستشارك التقني الذكي**.\nلدي دراية كاملة بجميع خدمات الموقع: **فتح الشبكات الرسمي عبر IMEI**، **تراخيص برامج الصيانة** (UnlockTool، Chimera)، **مخططات الهواتف ونقاط فحص EDL 9008**، والدفع الآمن عبر **Mobile Money والبطاقات والعملات المشفرة Crypto USDT ${bonusTag}**.\n\n*ملاحظة: أنت تتصفح حالياً كزائر.*`
-        : `مرحباً **${user?.name}**! 👋\n\nيسعدني مساعدتك في حسابك **NextGenUnlockGSM 2026**.\nرصيدك المتاح: **${(user?.wallet_balance || 0).toLocaleString()} XOF**.\n\nكيف يمكنني مساعدتك اليوم؟`;
+        ? `مرحباً بكم في **TIC Unlock 2026**! 👋\n\nأنا **مستشارك التقني الذكي**.\nلدي دراية كاملة بجميع خدمات الموقع: **فتح الشبكات الرسمي عبر IMEI**، **تراخيص برامج الصيانة** (UnlockTool، Chimera)، **مخططات الهواتف ونقاط فحص EDL 9008**، والدفع الآمن عبر **Mobile Money والبطاقات والعملات المشفرة Crypto USDT ${bonusTag}**.\n\n*ملاحظة: أنت تتصفح حالياً كزائر.*`
+        : `مرحباً **${user?.name}**! 👋\n\nيسعدني مساعدتك في حسابك **TIC Unlock 2026**.\nرصيدك المتاح: **${(user?.wallet_balance || 0).toLocaleString()} XOF**.\n\nكيف يمكنني مساعدتك اليوم؟`;
     }
 
     // Default French
     return isGuest
-      ? `Bonjour et chaleureuse bienvenue sur **NextGenUnlockGSM 2026** ! 👋\n\nJe suis votre **Conseiller Technique en Ligne** développé par **Genius Box**.\nJe connais en direct l'intégralité du site : notre catalogue de **déblocages constructeurs**, nos **licences logicielles d'atelier** (UnlockTool, Chimera, etc.), notre **schémathèque d'usine**, et nos procédures de paiement sécurisé via **Mobile Money, Cartes Bancaires et Crypto USDT ${bonusTagFr}**.\n\n*Note : Vous êtes actuellement en mode Visiteur Invité. Pour toute question sur un compte ou le suivi de vos commandes, je vous guiderai vers une connexion sécurisée.*`
-      : `Bonjour **${user?.name || 'Client'}** ! 👋\n\nRavi de vous accompagner sur votre espace **NextGenUnlockGSM 2026**.\nVotre statut actuel : **${
+      ? `Bonjour et chaleureuse bienvenue sur **TIC Unlock 2026** ! 👋\n\nJe suis votre **Conseiller Technique en Ligne** développé par **Genius Box**.\nJe connais en direct l'intégralité du site : notre catalogue de **déblocages constructeurs**, nos **licences logicielles d'atelier** (UnlockTool, Chimera, etc.), notre **schémathèque d'usine**, et nos procédures de paiement sécurisé via **Mobile Money, Cartes Bancaires et Crypto USDT ${bonusTagFr}**.\n\n*Note : Vous êtes actuellement en mode Visiteur Invité. Pour toute question sur un compte ou le suivi de vos commandes, je vous guiderai vers une connexion sécurisée.*`
+      : `Bonjour **${user?.name || 'Client'}** ! 👋\n\nRavi de vous accompagner sur votre espace **TIC Unlock 2026**.\nVotre statut actuel : **${
           user?.role === 'admin' 
             ? 'Super Administrateur' 
             : user?.role === 'manager' 
@@ -206,7 +206,7 @@ export const ChatBot: React.FC<ChatBotProps> = ({
                   newAdminOrSystemMsgs.push({
                     id: sm.id,
                     sender: 'admin_human',
-                    senderName: sm.senderName || 'Administrateur NextGen',
+                    senderName: sm.senderName || 'Administrateur TIC Unlock',
                     text: sm.text,
                     timestamp: sm.timestamp,
                   });
@@ -445,7 +445,7 @@ export const ChatBot: React.FC<ChatBotProps> = ({
           <div>
             <div className="flex items-center gap-2">
               <h3 className="text-sm font-bold text-slate-100 flex items-center gap-1.5">
-                <span>{isHumanHandover ? agentName : (t('chat.title') || 'Conseiller NextGenUnlockGSM')}</span>
+                <span>{isHumanHandover ? agentName : (t('chat.title') || 'Conseiller TIC Unlock')}</span>
                 <span className="text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-md font-medium flex items-center gap-1">
                   {t('chat.agentOnline')}
                 </span>
@@ -570,7 +570,7 @@ export const ChatBot: React.FC<ChatBotProps> = ({
                 {isAdminHuman && (
                   <div className="mb-1.5 text-[11px] font-bold text-sky-300 flex items-center gap-1.5">
                     <ShieldCheck className="w-3.5 h-3.5 text-sky-400" />
-                    <span>{msg.senderName || 'Administrateur NextGen'} · Réponse Directe</span>
+                    <span>{msg.senderName || 'Administrateur TIC Unlock'} · Réponse Directe</span>
                   </div>
                 )}
                 <div className="whitespace-pre-wrap">{msg.text}</div>

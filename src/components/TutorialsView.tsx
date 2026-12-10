@@ -438,8 +438,8 @@ export const TutorialsView: React.FC<TutorialsViewProps> = ({
                 src={TUTORIAL_HERO_IMAGES[audience]}
                 alt={
                   isTech
-                    ? 'Atelier de réparation GSM et diagnostic professionnel NextGenUnlockGSM'
-                    : 'Utilisateur vérifiant son smartphone pour un déblocage sur NextGenUnlockGSM'
+                    ? 'Atelier de réparation GSM et diagnostic professionnel TIC Unlock'
+                    : 'Utilisateur vérifiant son smartphone pour un déblocage sur TIC Unlock'
                 }
                 referrerPolicy="no-referrer"
                 onError={() =>

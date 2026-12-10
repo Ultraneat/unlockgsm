@@ -55,9 +55,9 @@ const TAB_TITLES: Record<string, string> = {
   client_software_licenses: 'Licences & Logiciels',
   tech_software_licenses: 'Licences & Logiciels PRO',
   manager_software_licenses: 'Catalogue Licences & Logiciels',
-  academy: 'NextGen Academy',
-  tech_academy: 'NextGen Academy',
-  manager_academy: 'NextGen Academy',
+  academy: 'TIC Unlock Academy',
+  tech_academy: 'TIC Unlock Academy',
+  manager_academy: 'TIC Unlock Academy',
   tutorials: 'Guides & Tutoriels',
   client_tutorials: 'Guide Particulier',
   tech_tutorials: 'Guide Atelier PRO',
@@ -185,20 +185,19 @@ export const Header: React.FC<HeaderProps> = ({
           {/* Brand Logo: Shown on public landing OR on <lg mobile viewports (never duplicated beside desktop sidebar) */}
           <button
             onClick={() => setActiveTab('home')}
-            title="NextGenUnlockGSM — Accueil"
+            title="TIC Unlock — Accueil"
             className={`${
               isPublicLanding ? 'flex' : 'flex lg:hidden'
             } items-center gap-2 sm:gap-2.5 text-left cursor-pointer group min-w-0 overflow-hidden`}
           >
             <img
               src="/logo.png"
-              alt="NextGenUnlockGSM"
+              alt="TIC Unlock"
               referrerPolicy="no-referrer"
               className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg object-cover border border-white/[0.12] shrink-0"
             />
             <span className="font-display text-sm sm:text-base font-bold tracking-tight text-[#F4F5F7] truncate">
-              NextGen<span className="hidden min-[430px]:inline">Unlock</span>
-              <span className="text-emerald-400">GSM</span>
+              TIC <span className="text-emerald-400">Unlock</span>
             </span>
           </button>
 
